@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
         max_tokens: 300,
         // Cached in blocks (see prompt.ts): Laws 2026/27 always, other
         // rulebooks only when the conversation mentions them, corrections last.
-        system: buildSystem(messages, corrections, guest),
+        system: buildSystem(messages, corrections),
         messages: messages,
         // Claude Sonnet 5 runs adaptive thinking by default when this is
         // omitted, which prepends a `thinking` content block before the

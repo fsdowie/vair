@@ -208,11 +208,10 @@ function RulesetLogoColumn({ side }) {
   );
 }
 
-// Guests (free questions, no account) get these rulebooks; the rest come
-// with registered access (ask-referee's prompt.ts keeps the AI in step).
-const GUEST_RULESET_LOGOS = RULESET_LOGOS.right.filter(logo =>
-  ["/logos/ifab.svg", "/logos/ecnl.svg", "/logos/mls-next.png"].includes(logo.src)
-);
+// Logos shown to guests on every screen size (the side columns are hidden
+// below 1200px): the national competitions, to draw people from any region.
+// Guests can still ask about every ruleset, regional ones included.
+const GUEST_RULESET_LOGOS = RULESET_LOGOS.right;
 
 function GuestRulesetLogos() {
   return (
@@ -1435,7 +1434,8 @@ export default function RefereeLLM({ onNavigate } = {}) {
             {isGuest && <GuestRulesetLogos />}
             {isGuest && (
               <div style={{ fontSize: 13, color: "#8fd9bb", margin: "0 0 28px" }}>
-                ✅ Free: IFAB Laws of the Game, ECNL and MLS NEXT Academy rules, up to date for 2026/27
+                ✅ Up to date for 2026/27: IFAB Laws of the Game, ECNL, MLS NEXT Academy and college (NCAA)
+                rules, plus EA, National 1 and high school (NFHS &amp; Washington WIAA)
               </div>
             )}
             {!isGuest && <div style={{
@@ -1475,7 +1475,6 @@ export default function RefereeLLM({ onNavigate } = {}) {
                     Request access to unlock
                   </div>
                   <div>🔁 <b>More questions:</b> 5 every day instead of {guestLimit} in total</div>
-                  <div>📘 <b>More competition rules:</b> EA, National 1, high school (NFHS &amp; Washington WIAA) and college (NCAA)</div>
                   <div>🧰 <b>Referee tools:</b> misconduct report writer, games organizer, and reporting answers for review</div>
                   <button
                     onClick={() => openAuth('signup')}
