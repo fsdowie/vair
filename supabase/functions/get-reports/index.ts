@@ -1,4 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { listAllUsers } from '../_shared/email.ts';
+import { guestForbidden, isGuest } from '../_shared/guest.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -29,6 +31,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Invalid authentication' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
+    if (isGuest(user)) return guestForbidden(corsHeaders);
 
     const url = new URL(req.url);
     const mode = url.searchParams.get('mode') || 'admin'; // admin | user-notifications
@@ -70,7 +73,7 @@ Deno.serve(async (req) => {
 
     // Enrich reports with user emails
     const userIds = [...new Set((reportsResult.data || []).map(r => r.user_id))];
-    const { data: { users: authUsers } } = await supabase.auth.admin.listUsers();
+    const authUsers = await listAllUsers(supabase).catch(() => []);
     const emailMap = Object.fromEntries((authUsers || []).map(u => [u.id, u.email]));
 
     const reports = (reportsResult.data || []).map(r => ({

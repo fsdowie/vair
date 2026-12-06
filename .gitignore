@@ -32,6 +32,7 @@ laws-line.txt
 
 # Supabase local
 .supabase/
+supabase/.temp/
 
 # Cache
 .cache/

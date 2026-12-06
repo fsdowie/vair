@@ -33,23 +33,22 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) return json({ error: 'Missing authorization header' }, 401);
-
     const supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    // Any authenticated user may call this — it only ever returns question
-    // and answer text (no user_id/email), so there's nothing here for an
-    // admin gate to protect.
-    const token = authHeader.replace('Bearer ', '');
-    const { data: { user }, error: userError } = await supabaseAdmin.auth.getUser(token);
-    if (userError || !user) return json({ error: 'Invalid authentication' }, 401);
-
+    // Anyone may read the list, signed in or not (visitors on the landing page
+    // see it before signing up). It only ever returns question and answer text
+    // (no user_id/email), so there is nothing here to protect. Recording a
+    // click needs a signed-in user (guests included), one click per person.
+    const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '');
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
 
     if (body.action === 'click') {
+      const { data: { user }, error: userError } = token
+        ? await supabaseAdmin.auth.getUser(token)
+        : { data: { user: null }, error: null };
+      if (userError || !user) return json({ error: 'Invalid authentication' }, 401);
       const q = typeof body.question === 'string' ? body.question : '';
       const key = questionKey(q).slice(0, 2000);
       if (!key) return json({ error: 'Missing question' }, 400);

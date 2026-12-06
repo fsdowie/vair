@@ -1,7 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { listAllUsers } from '../_shared/email.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const BOOTSTRAP_ADMIN_EMAIL = 'fsdowie@yahoo.com';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -31,8 +33,42 @@ Deno.serve(async (req) => {
       }
     });
 
+    // Admins only: this returns every account's email. The function runs with
+    // --no-verify-jwt, so verify the caller's token and admin status here.
+    const { data: { user: caller }, error: callerErr } =
+      await supabaseAdmin.auth.getUser(authHeader.replace('Bearer ', ''));
+    if (callerErr || !caller) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    let callerIsAdmin = caller.email === BOOTSTRAP_ADMIN_EMAIL;
+    if (!callerIsAdmin) {
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('is_admin')
+        .eq('id', caller.id)
+        .single();
+      callerIsAdmin = profile?.is_admin === true;
+    }
+    if (!callerIsAdmin) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden — admin only' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     // List all users (requires service role)
-    const { data: { users }, error } = await supabaseAdmin.auth.admin.listUsers();
+    // Guests (anonymous sign-ins from the free questions) aren't accounts —
+    // keep them out of the Users list; get-usage-stats reports them as one row.
+    let users;
+    let error = null;
+    try {
+      users = (await listAllUsers(supabaseAdmin)).filter((u) => !u.is_anonymous);
+    } catch (e) {
+      error = e;
+    }
 
     if (error) {
       console.error('Error listing users:', error);

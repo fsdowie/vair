@@ -6,6 +6,8 @@ const NAV_ITEMS = [
   { id: "about",      emoji: "💬", label: "Send Feedback" },
 ];
 
+const MEMBERS_ONLY = ["misconduct", "games"];
+
 export default function Sidebar({ open, onClose, activePage, onNavigate, userEmail, isAdmin }) {
   return (
     <>
@@ -78,7 +80,12 @@ export default function Sidebar({ open, onClose, activePage, onNavigate, userEma
 
         {/* Nav items */}
         <nav style={{ padding: "16px 12px", flex: 1 }}>
-          {[...NAV_ITEMS, ...(isAdmin ? [{ id: "admin", emoji: "⚙️", label: "Admin" }] : [])].map(item => {
+          {[
+            // Misconduct reports and the games organizer need an account
+            // (guests and signed-out visitors only get the AI Referee).
+            ...NAV_ITEMS.filter(item => userEmail || !MEMBERS_ONLY.includes(item.id)),
+            ...(isAdmin ? [{ id: "admin", emoji: "⚙️", label: "Admin" }] : []),
+          ].map(item => {
             const isActive = activePage === item.id;
             return (
               <button
