@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { listAllUsers } from '../_shared/email.ts';
 
 // Public endpoint (no user session required) — called from the signup form
 // before an account exists. Supabase's signUp() intentionally stays silent
@@ -26,8 +27,7 @@ Deno.serve(async (req) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const { data: { users }, error } = await supabaseAdmin.auth.admin.listUsers();
-    if (error) throw error;
+    const users = await listAllUsers(supabaseAdmin);
 
     const match = (users ?? []).find((u) => u.email?.toLowerCase() === normalized);
 

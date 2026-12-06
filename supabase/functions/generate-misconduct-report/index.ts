@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { guestForbidden, isGuest } from '../_shared/guest.ts';
 import { LAW12_REFERENCE } from './law12-reference.ts';
 
 const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')!;
@@ -41,6 +42,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Invalid authentication' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
+    if (isGuest(user)) return guestForbidden(corsHeaders);
 
     const body = await req.json();
     const {

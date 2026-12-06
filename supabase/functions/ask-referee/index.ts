@@ -1,5 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { buildSystem, fullRulesLink } from './prompt.ts';
+import {
+  GUEST_IP_DAILY_LIMIT, GUEST_MESSAGE_LIMIT, GUEST_QUESTION_LIMIT, hashClientIp, isGuest,
+} from '../_shared/guest.ts';
 
 const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')!;
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -56,9 +59,48 @@ Deno.serve(async (req) => {
     }
 
     const isAdmin = user.email === ADMIN_EMAIL;
+    const guest = isGuest(user);
+    const isFollowup = messages.filter(m => m.role === 'user').length > 1;
+    const ipHash = guest ? await hashClientIp(req) : null;
 
-    // Check daily limit for non-admin users
-    if (!isAdmin) {
+    // Guests (anonymous sign-in): GUEST_QUESTION_LIMIT new conversations in
+    // total, a hard cap on all their messages, and a per-IP daily ceiling.
+    if (guest) {
+      const guestLimitResponse = (error: string) => new Response(
+        JSON.stringify({ error, limitReached: true, guest: true, guestLimit: GUEST_QUESTION_LIMIT }),
+        { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+      const registerMsg = `You've used your ${GUEST_QUESTION_LIMIT} free questions. Request an invite to keep asking!`;
+
+      const [{ count: newCount, error: e1 }, { count: allCount, error: e2 }] = await Promise.all([
+        supabase.from('questions_log').select('*', { count: 'exact', head: true })
+          .eq('user_id', user.id).eq('is_followup', false),
+        supabase.from('questions_log').select('*', { count: 'exact', head: true })
+          .eq('user_id', user.id),
+      ]);
+      if (e1 || e2) {
+        // Fail closed for guests: an open endpoint must not run unmetered.
+        console.error('Error counting guest questions:', e1 ?? e2);
+        return new Response(JSON.stringify({ error: 'Please try again in a moment.' }),
+          { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      if ((allCount ?? 0) >= GUEST_MESSAGE_LIMIT) return guestLimitResponse(registerMsg);
+      if (!isFollowup && (newCount ?? 0) >= GUEST_QUESTION_LIMIT) return guestLimitResponse(registerMsg);
+
+      if (ipHash) {
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const { count: ipCount, error: ipError } = await supabase
+          .from('questions_log').select('*', { count: 'exact', head: true })
+          .eq('ip_hash', ipHash).gte('created_at', since);
+        if (ipError) console.error('Error counting guest questions by IP:', ipError);
+        else if ((ipCount ?? 0) >= GUEST_IP_DAILY_LIMIT) {
+          return guestLimitResponse('Too many guest questions from your network today. Request an invite to keep asking!');
+        }
+      }
+    }
+
+    // Check daily limit for registered non-admin users
+    if (!isAdmin && !guest) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
@@ -190,13 +232,16 @@ Deno.serve(async (req) => {
     const answerRow = {
       ...logRow,
       answer: content,
-      is_followup: messages.filter(m => m.role === 'user').length > 1,
+      is_followup: isFollowup,
     };
+    // Guest rows carry the hashed IP for the per-IP ceiling. Kept out of
+    // logRow so the fallback inserts still work before migration 022.
+    const guestCols = ipHash ? { ip_hash: ipHash } : {};
     // Still log the question (it backs the daily limit) if the columns from
     // migration 020 (model) or 019 (answer, is_followup) aren't there yet.
     let { error: logError } = await supabase
       .from('questions_log')
-      .insert({ ...answerRow, model: MODEL });
+      .insert({ ...answerRow, ...guestCols, model: MODEL });
     if (logError) {
       console.error('Error logging question with model, retrying without:', logError);
       ({ error: logError } = await supabase.from('questions_log').insert(answerRow));
@@ -211,6 +256,17 @@ Deno.serve(async (req) => {
     }
 
     // Get updated count for response
+    if (guest) {
+      const { count: used } = await supabase
+        .from('questions_log')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('is_followup', false);
+      return new Response(
+        JSON.stringify({ content, guest: true, guestQuestionsUsed: used || 0, guestLimit: GUEST_QUESTION_LIMIT }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const { count } = await supabase

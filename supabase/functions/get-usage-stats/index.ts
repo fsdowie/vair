@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { listAllUsers } from '../_shared/email.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -129,14 +130,20 @@ Deno.serve(async (req) => {
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    const { data: { users }, error: usersError } = await supabaseAdmin.auth.admin.listUsers();
-    if (usersError) {
+    let users: Awaited<ReturnType<typeof listAllUsers>> = [];
+    try {
+      users = await listAllUsers(supabaseAdmin);
+    } catch (usersError) {
       console.error('Error fetching users:', usersError);
     }
     const userEmailMap: Record<string, string> = {};
-    if (users) {
-      users.forEach((u) => { userEmailMap[u.id] = u.email ?? 'Unknown'; });
-    }
+    // All guests (anonymous sign-ins) are reported as one "Guests" row.
+    const guestIds = new Set<string>();
+    users.forEach((u) => {
+      userEmailMap[u.id] = u.email ?? 'Unknown';
+      if (u.is_anonymous) guestIds.add(u.id);
+    });
+    const guestsWhoAsked = new Set<string>();
 
     const totalsByUser: Record<string, {
       user_id: string;
@@ -151,9 +158,12 @@ Deno.serve(async (req) => {
     }> = {};
 
     for (const log of (logs ?? []) as Log[]) {
-      const entry = totalsByUser[log.user_id] ?? {
-        user_id: log.user_id,
-        user_email: userEmailMap[log.user_id] ?? 'Unknown',
+      const isGuestLog = guestIds.has(log.user_id);
+      if (isGuestLog) guestsWhoAsked.add(log.user_id);
+      const key = isGuestLog ? 'guests' : log.user_id;
+      const entry = totalsByUser[key] ?? {
+        user_id: key,
+        user_email: isGuestLog ? 'Guests (free questions)' : (userEmailMap[log.user_id] ?? 'Unknown'),
         questions: 0,
         input_tokens: 0,
         output_tokens: 0,
@@ -170,7 +180,10 @@ Deno.serve(async (req) => {
       entry.total_tokens = entry.input_tokens + entry.output_tokens
         + entry.cache_creation_input_tokens + entry.cache_read_input_tokens;
       entry.cost += costOf(log);
-      totalsByUser[log.user_id] = entry;
+      totalsByUser[key] = entry;
+    }
+    if (totalsByUser.guests) {
+      totalsByUser.guests.user_email = `Guests (free questions, ${guestsWhoAsked.size} visitors)`;
     }
 
     const userTotals = Object.values(totalsByUser).sort((a, b) => b.total_tokens - a.total_tokens);

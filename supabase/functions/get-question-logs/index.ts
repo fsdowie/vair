@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { listAllUsers } from '../_shared/email.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -73,7 +74,9 @@ Deno.serve(async (req) => {
 
     // Get user emails for each log
     const userIds = [...new Set(logs.map(log => log.user_id))];
-    const { data: { users }, error: usersError } = await supabaseAdmin.auth.admin.listUsers();
+    let users = null;
+    let usersError = null;
+    try { users = await listAllUsers(supabaseAdmin); } catch (e) { usersError = e; }
 
     if (usersError) {
       console.error('Error fetching users:', usersError);
