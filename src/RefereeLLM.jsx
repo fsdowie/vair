@@ -737,14 +737,14 @@ export default function RefereeLLM({ onNavigate } = {}) {
   // answer yet go to the AI.
   const handleSuggestionClick = (item) => {
     if (chatLoading) return;
-    // Visitors without a session yet just don't count as a click.
-    if (session) {
-      fetch(`${EDGE_BASE}/get-recent-questions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'click', question: item.question }),
-      }).catch(() => {});
-    }
+    // Every open counts, including visitors with no session yet (they send
+    // the public key) and repeat opens by the same person.
+    const clickToken = session?.access_token || SUPABASE_ANON_KEY;
+    fetch(`${EDGE_BASE}/get-recent-questions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${clickToken}`, apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'click', question: item.question }),
+    }).catch(() => {});
     if (item.answer) {
       setError(null);
       setMessages(prev => [...prev, { role: "user", content: item.question }, { role: "assistant", content: item.answer }]);
@@ -1563,7 +1563,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
                   {(q.answer || q.clicks > 0) && (
                     <span style={{ display: "flex", gap: 6, flexShrink: 0, fontSize: 12, color: "#8fd9bb" }}>
                       {q.clicks > 0 && (
-                        <span title={`${q.clicks} ${q.clicks === 1 ? "person" : "people"} opened this question`}>👥 {q.clicks}</span>
+                        <span title={`Opened ${q.clicks} ${q.clicks === 1 ? "time" : "times"}`}>👁 {q.clicks}</span>
                       )}
                       {q.answer && <span title="Instant answer">⚡</span>}
                     </span>
