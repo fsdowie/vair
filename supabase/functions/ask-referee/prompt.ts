@@ -13,7 +13,10 @@ import { LAWS_2025_26 } from './laws-2025-26.ts';
 type Message = { role: string; content: unknown };
 type Correction = { correction_text: string; version_label: string; notes: string | null };
 
-// Optional rulebooks, sent only when the conversation mentions them. Sending
+// Optional rulebooks, sent only when the conversation mentions them.
+// `guest: true` marks the ones guests (free questions, no account) get too:
+// IFAB, ECNL and MLS NEXT, the ones on the guest landing page. The rest come
+// with registered access (see GUEST_NOTE). Sending
 // every rulebook on every question made each request ~216K tokens; most
 // questions only need the current Laws (~77K). Patterns are matched against
 // every user message, so follow-ups keep the rulebooks the conversation
@@ -30,12 +33,14 @@ const OPTIONAL_RULEBOOKS = [
       /what('s|s| has| have)?\s+changed/i, /\bchanges?\b.{0,40}\b(season|year|law|rule)/i,
       /\b(difference|differences|different)\b.{0,40}\b(season|year|version)/i,
       /\bnew\s+(law|rule)/i],
+    guest: true,
     text: `--- IFAB LAWS OF THE GAME 2025/26 (previous season, reference only) ---
 ${LAWS_2025_26}
 --- END LAWS OF THE GAME 2025/26 ---`,
   },
   {
     patterns: [/\becnl\b/i, /elite clubs national/i],
+    guest: true,
     text: `--- ECNL COMPETITION RULES 2026/27 (use only when explicitly asked) ---
 ${ECNL_RULES}
 --- END ECNL RULES ---`,
@@ -54,6 +59,7 @@ ${N1_RULES}
   },
   {
     patterns: [/\bmls\b/i, /academy division/i],
+    guest: true,
     text: `--- MLS NEXT ACADEMY DIVISION (MLS NEXT 2) RULES & REGULATIONS AND TECHNICAL STANDARDS 2026/27 (use only when explicitly asked) ---
 ${MLS_NEXT_ACADEMY_RULES}
 --- END MLS NEXT ACADEMY DIVISION RULES ---`,
@@ -176,9 +182,13 @@ const userText = (messages: Message[]) =>
 // rulebooks the conversation needs, then the corrections. Corrections are
 // last and uncached so adding or editing one doesn't force the ~77K-token
 // Laws cache to be rewritten.
-export function buildSystem(messages: Message[], corrections: Correction[] | null) {
+// Sent (uncached, it's small) with every guest question.
+const GUEST_NOTE = `GUEST ACCESS: This user is a guest trying VAiR for free, without an account. Their access covers the IFAB Laws of the Game, ECNL rules and MLS NEXT Academy Division rules. If they ask about EA, National 1 / WPL, high school (NFHS, WIAA) or college (NCAA) rules, answer what you can under the IFAB Laws of the Game, then say in one sentence that those competition rules, more questions and the other referee tools come with registered access, which they can request on vaireferee.com. Don't mention this otherwise.`;
+
+export function buildSystem(messages: Message[], corrections: Correction[] | null, guest = false) {
   const text = userText(messages);
   const extras = OPTIONAL_RULEBOOKS
+    .filter((book) => !guest || book.guest)
     .filter((book) => book.patterns.some((p) => p.test(text)))
     .map((book) => book.text);
 
@@ -188,6 +198,7 @@ export function buildSystem(messages: Message[], corrections: Correction[] | nul
   if (extras.length > 0) {
     system.push({ type: 'text', text: extras.join('\n\n'), cache_control: { type: 'ephemeral', ttl: '1h' } });
   }
+  if (guest) system.push({ type: 'text', text: GUEST_NOTE });
   if (corrections && corrections.length > 0) {
     system.push({
       type: 'text',

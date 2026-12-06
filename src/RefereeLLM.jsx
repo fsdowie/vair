@@ -208,6 +208,34 @@ function RulesetLogoColumn({ side }) {
   );
 }
 
+// Guests (free questions, no account) get these rulebooks; the rest come
+// with registered access (ask-referee's prompt.ts keeps the AI in step).
+const GUEST_RULESET_LOGOS = RULESET_LOGOS.right.filter(logo =>
+  ["/logos/ifab.svg", "/logos/ecnl.svg", "/logos/mls-next.png"].includes(logo.src)
+);
+
+function GuestRulesetLogos() {
+  return (
+    <div style={{ display: "flex", justifyContent: "center", gap: 28, flexWrap: "wrap", margin: "0 0 12px" }}>
+      {GUEST_RULESET_LOGOS.map(logo => (
+        <a
+          key={logo.src}
+          href={logo.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Includes ${logo.name} rules`}
+          style={{ textAlign: "center", width: 120, textDecoration: "none" }}
+        >
+          <img src={logo.src} alt={logo.name} style={{ height: 64, maxWidth: 120, objectFit: "contain", opacity: 0.9 }} />
+          <div style={{ fontSize: 11, color: "rgba(232,245,233,0.45)", marginTop: 6, letterSpacing: "0.04em" }}>
+            {logo.caption}
+          </div>
+        </a>
+      ))}
+    </div>
+  );
+}
+
 // Get random sample questions, in the same shape as trending questions
 // (answer: null means clicking it asks the AI).
 const getRandomQuestions = (count = SUGGESTION_COUNT) => {
@@ -1365,8 +1393,8 @@ export default function RefereeLLM({ onNavigate } = {}) {
 
         {messages.length === 0 && (
           <div style={{ position: "relative" }}>
-          <RulesetLogoColumn side="left" />
-          <RulesetLogoColumn side="right" />
+          {!isGuest && <RulesetLogoColumn side="left" />}
+          {!isGuest && <RulesetLogoColumn side="right" />}
           <div style={{
             maxWidth: 700,
             margin: "0 auto",
@@ -1404,7 +1432,13 @@ export default function RefereeLLM({ onNavigate } = {}) {
                 The rulings below are free to read.
               </p>
             )}
-            <div style={{
+            {isGuest && <GuestRulesetLogos />}
+            {isGuest && (
+              <div style={{ fontSize: 13, color: "#8fd9bb", margin: "0 0 28px" }}>
+                ✅ Free: IFAB Laws of the Game, ECNL and MLS NEXT Academy rules, up to date for 2026/27
+              </div>
+            )}
+            {!isGuest && <div style={{
               display: "inline-block",
               margin: "0 0 28px",
               padding: "10px 18px",
@@ -1415,7 +1449,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
               fontSize: 13,
             }}>
               ✅ Fully up to date for the 2026/27 season — IFAB Laws of the Game, EA, ECNL, National 1, MLS NEXT Academy, High School (NFHS & Washington WIAA), and College (NCAA) rules
-            </div>
+            </div>}
             <div style={{
               display: "flex",
               flexDirection: "column",
@@ -1423,6 +1457,44 @@ export default function RefereeLLM({ onNavigate } = {}) {
               alignItems: "center",
             }}>
               <div style={{ maxWidth: 600, width: "100%" }}>{inputRow}</div>
+              {isGuest && (
+                <div style={{
+                  maxWidth: 600,
+                  width: "100%",
+                  boxSizing: "border-box",
+                  textAlign: "left",
+                  padding: "14px 18px",
+                  background: "rgba(29,158,117,0.08)",
+                  border: "1px solid rgba(29,158,117,0.3)",
+                  borderRadius: 12,
+                  fontSize: 14,
+                  lineHeight: 1.6,
+                  color: "rgba(232,245,233,0.8)",
+                }}>
+                  <div style={{ fontWeight: 600, color: "#5ecda4", marginBottom: 6 }}>
+                    Request access to unlock
+                  </div>
+                  <div>🔁 <b>More questions:</b> 5 every day instead of {guestLimit} in total</div>
+                  <div>📘 <b>More competition rules:</b> EA, National 1, high school (NFHS &amp; Washington WIAA) and college (NCAA)</div>
+                  <div>🧰 <b>Referee tools:</b> misconduct report writer, games organizer, and reporting answers for review</div>
+                  <button
+                    onClick={() => openAuth('signup')}
+                    style={{
+                      marginTop: 12,
+                      padding: "8px 16px",
+                      borderRadius: 8,
+                      border: "none",
+                      background: "linear-gradient(135deg, #0e7a58, #0a5c43)",
+                      color: "#e8f5e9",
+                      fontSize: 14,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Request access
+                  </button>
+                </div>
+              )}
               <div style={{
                 maxWidth: 600,
                 width: "100%",
