@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { hashClientIp } from '../_shared/guest.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -11,6 +12,9 @@ const corsHeaders = {
 const TRENDING_COUNT = 10;
 // How far back (in asked questions) to look for trending candidates.
 const CANDIDATE_POOL = 500;
+// Every open counts, so cap how many clicks one IP can add per hour; past
+// this the click is quietly ignored (the answer still opens).
+const CLICKS_PER_IP_PER_HOUR = 60;
 
 // Same question asked with different casing/spacing counts as one.
 const questionKey = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -25,8 +29,8 @@ const json = (body: unknown, status = 200) =>
 //     questions" on the landing page). answer is the ruling VAiR gave last time, so the page
 //     can show it without asking the AI again (null if none was saved).
 //   POST { action: "click", question } → { ok: true }
-//     Records that the caller clicked a trending question; each person
-//     counts once per question.
+//     Records that someone opened a trending question. Every open counts,
+//     repeat opens by the same person and visitors with no account included.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -39,22 +43,33 @@ Deno.serve(async (req) => {
 
     // Anyone may read the list, signed in or not (visitors on the landing page
     // see it before signing up). It only ever returns question and answer text
-    // (no user_id/email), so there is nothing here to protect. Recording a
-    // click needs a signed-in user (guests included), one click per person.
+    // (no user_id/email), so there is nothing here to protect. Anyone may also
+    // record a click; the user is attached when there is one.
     const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '');
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
 
     if (body.action === 'click') {
-      const { data: { user }, error: userError } = token
-        ? await supabaseAdmin.auth.getUser(token)
-        : { data: { user: null }, error: null };
-      if (userError || !user) return json({ error: 'Invalid authentication' }, 401);
       const q = typeof body.question === 'string' ? body.question : '';
       const key = questionKey(q).slice(0, 2000);
       if (!key) return json({ error: 'Missing question' }, 400);
+      // The token may be a user's session or just the public anon key
+      // (visitor with no session yet): either way the click counts.
+      const { data: { user } } = token
+        ? await supabaseAdmin.auth.getUser(token).catch(() => ({ data: { user: null } }))
+        : { data: { user: null } };
+      const ipHash = await hashClientIp(req);
+      if (ipHash) {
+        const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const { count } = await supabaseAdmin
+          .from('trending_question_clicks')
+          .select('id', { count: 'exact', head: true })
+          .eq('ip_hash', ipHash)
+          .gte('clicked_at', since);
+        if ((count ?? 0) >= CLICKS_PER_IP_PER_HOUR) return json({ ok: true, counted: false });
+      }
       const { error } = await supabaseAdmin
         .from('trending_question_clicks')
-        .upsert({ question_key: key, user_id: user.id }, { onConflict: 'question_key,user_id', ignoreDuplicates: true });
+        .insert({ question_key: key, user_id: user?.id ?? null, ip_hash: ipHash });
       if (error) {
         console.error('Error recording trending click:', error);
         return json({ error: 'Failed to record click' }, 500);
@@ -88,14 +103,12 @@ Deno.serve(async (req) => {
     }
 
     const { data: clickRows, error: clicksError } = await supabaseAdmin
-      .from('trending_question_clicks')
-      .select('question_key')
+      .from('trending_question_click_counts')
+      .select('question_key, clicks')
       .limit(50000);
     if (clicksError) console.error('Error fetching trending clicks:', clicksError);
     const clicks = new Map<string, number>();
-    for (const row of clickRows ?? []) {
-      clicks.set(row.question_key, (clicks.get(row.question_key) ?? 0) + 1);
-    }
+    for (const row of clickRows ?? []) clicks.set(row.question_key, row.clicks);
 
     const offset = Math.max(0, Math.min(Number.isInteger(body.offset) ? body.offset : 0, CANDIDATE_POOL));
     const ranked = [...candidates.entries()]
