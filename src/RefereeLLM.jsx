@@ -1380,7 +1380,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
       fontFamily: "system-ui, -apple-system, sans-serif",
     }}>
       {/* Header */}
-      <div style={{
+      <div className={isGuest ? "vair-guest-header" : undefined} style={{
         position: "sticky",
         top: 0,
         zIndex: 10,
@@ -1389,8 +1389,8 @@ export default function RefereeLLM({ onNavigate } = {}) {
         borderBottom: "1px solid rgba(29,158,117,0.2)",
         padding: "16px 24px 16px 120px",
       }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div>
+        <div className="vair-header-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div className="vair-header-title">
             <h1 style={{
               fontSize: 28,
               fontWeight: "bold",
@@ -1411,7 +1411,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
           </div>
 
           {isGuest && (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <div className="vair-header-actions" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
               <span style={{ fontSize: 13, color: "rgba(232,245,233,0.6)" }}>
                 {Math.max(0, guestLimit - guestUsed)} of {guestLimit} free questions left
               </span>
@@ -1914,6 +1914,14 @@ export default function RefereeLLM({ onNavigate } = {}) {
         @media (max-width: 640px) {
           .vair-input-row { flex-wrap: wrap; }
           .vair-ruleset-select { width: 100% !important; min-height: 44px !important; }
+          /* Guests: title beside the fixed logo, buttons on their own row below */
+          .vair-guest-header { padding: 12px 16px !important; }
+          .vair-guest-header .vair-header-row { flex-direction: column; align-items: stretch !important; gap: 10px; }
+          .vair-guest-header .vair-header-title { padding-left: 92px; min-height: 60px; }
+          .vair-guest-header h1 { font-size: 18px !important; line-height: 1.25; }
+          .vair-guest-header .vair-header-title p { font-size: 12px !important; }
+          .vair-header-actions span { width: 100%; text-align: center; }
+          .vair-header-actions button { flex: 1; min-height: 44px; }
         }
         @keyframes hint-bounce {
           0%, 100% { transform: translateY(0); }

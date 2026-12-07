@@ -23,7 +23,8 @@ async function checkIsAdmin(session) {
 
 export default function App() {
   const [activePage, setActivePage] = useState("referee");
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Open on computers; on phones it would cover the page, so it starts closed.
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 640);
   const [userEmail, setUserEmail] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
