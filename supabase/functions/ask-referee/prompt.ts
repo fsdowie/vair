@@ -9,6 +9,9 @@ import { WIAA_RULES } from './wiaa-rules.ts';
 import { NCAA_RULES } from './ncaa-rules.ts';
 import { SUBBUTEO_RULES } from './subbuteo-rules.ts';
 import { SUBBUTEO } from '../_shared/subbuteo.ts';
+import {
+  COLLEGE, DEFAULT_RULESET, detectRuleset, EA, ECNL, effectiveRuleset, HIGH_SCHOOL, MLS_NEXT, N1, rulesetById,
+} from '../_shared/rulesets.ts';
 import { LAWS_2026_27 } from './laws-2026-27.ts';
 import { LAWS_2025_26 } from './laws-2025-26.ts';
 
@@ -20,11 +23,6 @@ type Correction = { correction_text: string; version_label: string; notes: strin
 // questions only need the current Laws (~77K). Patterns are matched against
 // every user message, so follow-ups keep the rulebooks the conversation
 // started with (and keep hitting the same cache entry).
-const HIGH_SCHOOL = [/\bnfhs\b/i, /high[\s-]*schools?\b/i, /\bhs\b/i, /\bvarsity\b/i, /\bjv\b/i,
-  /\bwiaa\b/i, /\bwoa\b/i, /\bosaa\b/i, /\bidhsaa\b/i, /\bcif\b/i, /\buil\b/i, /\bghsa\b/i,
-  /\bfhsaa\b/i, /state association/i];
-const COLLEGE = [/\bncaa\b/i, /\bnaia\b/i, /\bcolleges?\b/i, /\bcollegiate\b/i, /\buniversity\b/i];
-
 const OPTIONAL_RULEBOOKS = [
   {
     patterns: [/2025\s*[/\-–]\s*(20)?26/, /\b25\s*[/\-–]\s*26\b/, /\b2025\b/,
@@ -37,25 +35,25 @@ ${LAWS_2025_26}
 --- END LAWS OF THE GAME 2025/26 ---`,
   },
   {
-    patterns: [/\becnl\b/i, /elite clubs national/i],
+    patterns: ECNL,
     text: `--- ECNL COMPETITION RULES 2026/27 (use only when explicitly asked) ---
 ${ECNL_RULES}
 --- END ECNL RULES ---`,
   },
   {
-    patterns: [/\bea\b/i, /elite academy/i],
+    patterns: EA,
     text: `--- EA STANDARDS & RULES 2026/27 (use only when explicitly asked) ---
 ${EA_RULES}
 --- END EA RULES ---`,
   },
   {
-    patterns: [/\bn1\b/i, /national\s*(1|one)\b/i, /\bwpl\b/i, /washington premier/i],
+    patterns: N1,
     text: `--- NATIONAL 1 LEAGUE (N1) HANDBOOK & RULES 2026/27, INCL. WPL ADDENDUM (use only when explicitly asked) ---
 ${N1_RULES}
 --- END N1 RULES ---`,
   },
   {
-    patterns: [/\bmls\b/i, /academy division/i],
+    patterns: MLS_NEXT,
     text: `--- MLS NEXT ACADEMY DIVISION (MLS NEXT 2) RULES & REGULATIONS AND TECHNICAL STANDARDS 2026/27 (use only when explicitly asked) ---
 ${MLS_NEXT_ACADEMY_RULES}
 --- END MLS NEXT ACADEMY DIVISION RULES ---`,
@@ -83,10 +81,10 @@ ${NCAA_RULES}
 --- END NCAA RULES ---`,
   },
   {
-    // Only when the user writes "Subbuteo". Its instructions live here, not in
+    // Only when the user writes "Subbuteo" or picks it in the dropdown. Its instructions live here, not in
     // BASE_PROMPT, so no other question ever sees anything about Subbuteo.
     patterns: [SUBBUTEO],
-    text: `SUBBUTEO INSTRUCTIONS (the user mentioned Subbuteo, the table football game):
+    text: `SUBBUTEO INSTRUCTIONS (the user asked about Subbuteo, the table football game):
 - For questions about Subbuteo, answer ONLY from the FISTF Rules of the Game v5.3 below, the rules used by the English Subbuteo Association. This overrides the "IFAB is always the default" instruction: do not apply or cite the IFAB Laws, and do not include an IFAB Law link, unless the user asks to compare Subbuteo with real football.
 - Cite the rule number, e.g. "FISTF Rule 13.1.2", and use the game's own terms (flick-in, block-flick, free-flick, playing-figure). Where the rules give a sanction, state it.
 - If these rules don't cover the situation (e.g. "Old School" or other house rules, equipment specifications, tournament regulations), say so and refer the user to the association; never invent a rule.
@@ -161,28 +159,13 @@ Only provide detailed explanations if user asks for more.
 
 For broad overview questions (e.g., "what are the differences between high school and IFAB?"), list only the 6-8 most important differences as one-line bullets, then offer more detail on any of them.`;
 
-// Where a cut-off answer's "(more)" link points: the rules the latest
-// question is about (falling back to the whole conversation), else the IFAB
-// Laws. Washington and college come before generic high school.
-const FULL_RULES_LINKS: Array<[RegExp[], string]> = [
-  [[SUBBUTEO], 'https://www.englishsubbuteoassociation.com/'],
-  [COLLEGE, 'https://ncaaorg.s3.amazonaws.com/championships/sports/soccer/rules/PRXSO_RulesBook.pdf'],
-  [[/\bwiaa\b/i, /\bwashington\b(?!\s+premier)/i],'https://www.mywiaa.wiaa.com/soccer-resources-welcome/'],
-  [HIGH_SCHOOL, 'https://www.nfhs.org/sports/soccer/rules'],
-  [[/\becnl\b/i, /elite clubs national/i], 'https://www.theecnl.com/'],
-  [[/\bea\b/i, /elite academy/i], 'https://eliteacademyleague.com/'],
-  [[/\bn1\b/i, /national\s*(1|one)\b/i, /\bwpl\b/i, /washington premier/i], 'https://national1league.org/'],
-  [[/\bmls\b/i, /academy division/i], 'https://www.mlssoccer.com/mlsnext/academy-division/'],
-];
-const IFAB_LAWS_LINK = 'https://www.theifab.com/laws/latest/';
-
-export function fullRulesLink(messages: Message[]) {
+// Where a cut-off answer's "(more)" link points: the selected ruleset, else
+// the one the latest question names (falling back to the whole conversation),
+// else the IFAB Laws.
+export function fullRulesLink(messages: Message[], selected: string) {
   const users = messages.filter((m) => m.role === 'user');
-  for (const text of [userText(users.slice(-1)), userText(users)]) {
-    const hit = FULL_RULES_LINKS.find(([patterns]) => patterns.some((p) => p.test(text)));
-    if (hit) return hit[1];
-  }
-  return IFAB_LAWS_LINK;
+  const latest = effectiveRuleset(selected, userText(users.slice(-1)));
+  return rulesetById(latest === DEFAULT_RULESET ? detectRuleset(userText(users)) : latest).link;
 }
 
 const userText = (messages: Message[]) =>
@@ -195,8 +178,12 @@ const userText = (messages: Message[]) =>
 // rulebooks the conversation needs, then the corrections. Corrections are
 // last and uncached so adding or editing one doesn't force the ~77K-token
 // Laws cache to be rewritten.
-export function buildSystem(messages: Message[], corrections: Correction[] | null) {
-  const text = userText(messages);
+//
+// selected is the dropdown's ruleset. Anything but the IFAB default loads its
+// rulebooks as if the user had named it, plus a short uncached instruction.
+export function buildSystem(messages: Message[], corrections: Correction[] | null, selected: string) {
+  const ruleset = rulesetById(selected);
+  const text = `${userText(messages)}\n${ruleset.keyword}`;
   const extras = OPTIONAL_RULEBOOKS
     .filter((book) => book.patterns.some((p) => p.test(text)))
     .map((book) => book.text);
@@ -206,6 +193,16 @@ export function buildSystem(messages: Message[], corrections: Correction[] | nul
   ];
   if (extras.length > 0) {
     system.push({ type: 'text', text: extras.join('\n\n'), cache_control: { type: 'ephemeral', ttl: '1h' } });
+  }
+  if (ruleset.id !== DEFAULT_RULESET) {
+    system.push({
+      type: 'text',
+      text: `SELECTED RULES: the user chose "${ruleset.label}" in the app's rules menu. Treat the latest question as asked ` +
+        `explicitly about a ${ruleset.label} match, even if it doesn't say so or earlier turns were about other rules, and follow the ` +
+        `instructions above for that ruleset. Start with the ruling that applies under ${ruleset.label} and name those rules. If they ` +
+        `don't change or cover the point, say so and apply whatever rules they fall back on. Bring in another ruleset only if the ` +
+        `question asks to compare with it.`,
+    });
   }
   if (corrections && corrections.length > 0) {
     system.push({

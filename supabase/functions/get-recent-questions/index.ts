@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { hashClientIp } from '../_shared/guest.ts';
 import { SUBBUTEO } from '../_shared/subbuteo.ts';
+import { detectRuleset, RULESETS } from '../_shared/rulesets.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -20,16 +21,24 @@ const CLICKS_PER_IP_PER_HOUR = 60;
 // Same question asked with different casing/spacing counts as one.
 const questionKey = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
 
+// "How long is a half?" has one answer per ruleset, so each is its own
+// trending question with its own count. When the text itself says which
+// ruleset it is, the key is just the question, as it was before rulesets.
+const trendingKey = (q: string, ruleset: string) =>
+  detectRuleset(q) === ruleset ? questionKey(q) : `[${ruleset}] ${questionKey(q)}`;
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
 // Trending questions for the AI Referee landing page.
-//   GET / POST { offset? }            → { questions: [{ question, answer, clicks }], has_more }
+//   GET / POST { offset?, ruleset? }  → { questions: [{ question, answer, clicks, ruleset }], has_more, rulesets }
+//     ruleset filters the list by tag; rulesets lists the tags that have
+//     questions, with how many: [{ id, count }].
 //     Up to 10 distinct recent questions, most-clicked first (ties: most
 //     recent first). offset pages further down the same list ("Show older
 //     questions" on the landing page). answer is the ruling VAiR gave last time, so the page
 //     can show it without asking the AI again (null if none was saved).
-//   POST { action: "click", question } → { ok: true }
+//   POST { action: "click", question, ruleset } → { ok: true }
 //     Records that someone opened a trending question. Every open counts,
 //     repeat opens by the same person and visitors with no account included.
 Deno.serve(async (req) => {
@@ -51,8 +60,9 @@ Deno.serve(async (req) => {
 
     if (body.action === 'click') {
       const q = typeof body.question === 'string' ? body.question : '';
-      const key = questionKey(q).slice(0, 2000);
-      if (!key) return json({ error: 'Missing question' }, 400);
+      const known = RULESETS.some((r) => r.id === body.ruleset);
+      const key = trendingKey(q, known ? body.ruleset : detectRuleset(q)).slice(0, 2000);
+      if (!q.trim()) return json({ error: 'Missing question' }, 400);
       // The token may be a user's session or just the public anon key
       // (visitor with no session yet): either way the click counts.
       const { data: { user } } = token
@@ -80,7 +90,7 @@ Deno.serve(async (req) => {
 
     const { data: logs, error: logsError } = await supabaseAdmin
       .from('questions_log')
-      .select('question, answer, created_at')
+      .select('question, answer, created_at, ruleset')
       .eq('is_followup', false)
       .order('created_at', { ascending: false })
       .limit(CANDIDATE_POOL);
@@ -90,15 +100,16 @@ Deno.serve(async (req) => {
     }
 
     // Distinct questions, newest first; keep the most recent saved answer.
-    const candidates = new Map<string, { question: string; answer: string | null; order: number }>();
+    const candidates = new Map<string, { question: string; answer: string | null; ruleset: string; order: number }>();
     for (const log of logs ?? []) {
       const q = (log.question ?? '').trim();
-      const key = questionKey(q);
+      const ruleset = log.ruleset ?? detectRuleset(q);
+      const key = trendingKey(q, ruleset);
       // Subbuteo questions are answered and logged, but never trend.
-      if (!q || SUBBUTEO.test(q)) continue;
+      if (!q || ruleset === 'subbuteo' || SUBBUTEO.test(q)) continue;
       const existing = candidates.get(key);
       if (!existing) {
-        candidates.set(key, { question: q, answer: log.answer ?? null, order: candidates.size });
+        candidates.set(key, { question: q, answer: log.answer ?? null, ruleset, order: candidates.size });
       } else if (!existing.answer && log.answer) {
         existing.answer = log.answer;
       }
@@ -113,14 +124,19 @@ Deno.serve(async (req) => {
     for (const row of clickRows ?? []) clicks.set(row.question_key, row.clicks);
 
     const offset = Math.max(0, Math.min(Number.isInteger(body.offset) ? body.offset : 0, CANDIDATE_POOL));
+    const rulesets = RULESETS
+      .map(({ id }) => ({ id, count: [...candidates.values()].filter((c) => c.ruleset === id).length }))
+      .filter((r) => r.count > 0);
+    const filter = RULESETS.some((r) => r.id === body.ruleset) ? body.ruleset : null;
     const ranked = [...candidates.entries()]
+      .filter(([, c]) => !filter || c.ruleset === filter)
       .map(([key, c]) => ({ ...c, clicks: clicks.get(key) ?? 0 }))
       .sort((a, b) => b.clicks - a.clicks || a.order - b.order);
     const questions = ranked
       .slice(offset, offset + TRENDING_COUNT)
-      .map(({ question, answer, clicks }) => ({ question, answer, clicks }));
+      .map(({ question, answer, clicks, ruleset }) => ({ question, answer, clicks, ruleset }));
 
-    return json({ questions, has_more: ranked.length > offset + TRENDING_COUNT });
+    return json({ questions, has_more: ranked.length > offset + TRENDING_COUNT, rulesets });
   } catch (error) {
     console.error('get-recent-questions error:', error);
     return json({ error: 'Internal server error' }, 500);

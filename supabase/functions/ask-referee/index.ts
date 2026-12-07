@@ -5,6 +5,7 @@ import {
   obviousAbuse, RED_CARD_MESSAGE, STRIKE_LIMIT,
 } from './moderation.ts';
 import { isEnded } from '../_shared/email.ts';
+import { effectiveRuleset, rulesetById } from '../_shared/rulesets.ts';
 import {
   GUEST_IP_DAILY_LIMIT, GUEST_MESSAGE_LIMIT, GUEST_QUESTION_LIMIT, hashClientIp, isGuest,
 } from '../_shared/guest.ts';
@@ -71,7 +72,10 @@ Deno.serve(async (req) => {
       if (isEnded(user)) return reply({ error: DISABLED_MESSAGE, redCard: true }, 403);
     }
 
-    const { messages: rawMessages } = await req.json();
+    // ruleset: the dropdown next to the question. Missing (mobile app) or
+    // unknown means IFAB.
+    const { messages: rawMessages, ruleset: requestedRuleset } = await req.json();
+    const selected = rulesetById(requestedRuleset);
     if (!rawMessages || !Array.isArray(rawMessages)) return reply({ error: 'Invalid messages format' }, 400);
     const cleaned = cleanMessages(rawMessages);
     if ('error' in cleaned) return reply({ error: cleaned.error }, 400);
@@ -164,7 +168,7 @@ Deno.serve(async (req) => {
         return reply({ error: 'Too many messages that are not soccer rules questions. Please try again tomorrow.' }, 429);
       }
     }
-    const verdict = obviousAbuse(messages) ? 'abusive' : await classify(messages, ANTHROPIC_API_KEY);
+    const verdict = obviousAbuse(messages) ? 'abusive' : await classify(messages, selected.label, ANTHROPIC_API_KEY);
     if (verdict && verdict !== 'rules') {
       let exempt = isAdmin;
       if (!exempt && !guest) {
@@ -198,7 +202,7 @@ Deno.serve(async (req) => {
         max_tokens: 300,
         // Cached in blocks (see prompt.ts): Laws 2026/27 always, other
         // rulebooks only when the conversation mentions them, corrections last.
-        system: buildSystem(messages, corrections),
+        system: buildSystem(messages, corrections, selected.id),
         messages: messages,
         // Claude Sonnet 5 runs adaptive thinking by default when this is
         // omitted, which prepends a `thinking` content block before the
@@ -254,7 +258,7 @@ Deno.serve(async (req) => {
     // "(more) <url>" as one "(more)" link.
     if (content && data.stop_reason === 'max_tokens') {
       console.warn('Answer hit max_tokens:', userQuestion);
-      content = content.trimEnd() + '… (more) ' + fullRulesLink(messages);
+      content = content.trimEnd() + '… (more) ' + fullRulesLink(messages, selected.id);
     }
     if (!content) {
       console.error('Anthropic response had no text block:', JSON.stringify(data));
@@ -286,11 +290,12 @@ Deno.serve(async (req) => {
     // Guest rows carry the hashed IP for the per-IP ceiling. Kept out of
     // logRow so the fallback inserts still work before migration 022.
     const guestCols = ipHash ? { ip_hash: ipHash } : {};
+    const ruleset = effectiveRuleset(selected.id, userQuestion);
     // Still log the question (it backs the daily limit) if the columns from
     // migration 020 (model) or 019 (answer, is_followup) aren't there yet.
     let { error: logError } = await supabase
       .from('questions_log')
-      .insert({ ...answerRow, ...guestCols, model: MODEL });
+      .insert({ ...answerRow, ...guestCols, model: MODEL, ruleset });
     if (logError) {
       console.error('Error logging question with model, retrying without:', logError);
       ({ error: logError } = await supabase.from('questions_log').insert(answerRow));
