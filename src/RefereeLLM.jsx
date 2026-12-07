@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { supabase } from './supabaseClient';
 import InviteAccept from './InviteAccept';
 import { DEFAULT_RULESET, RULESETS, rulesetById } from '../supabase/functions/_shared/rulesets.ts';
+import { splitAnswer } from '../supabase/functions/_shared/answers.ts';
 
 const EDGE_BASE = 'https://iunehbdazfzgfclkvvgd.supabase.co/functions/v1';
 const SUPABASE_ANON_KEY = 'sb_publishable_SU4BJ5e9RLDl-3iSZHo-3g_mbHpD9cn';
@@ -238,6 +239,34 @@ function GuestRulesetLogos() {
   );
 }
 
+// "Read Law 12: …" buttons under an answer
+function AnswerLinks({ links }) {
+  if (links.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+      {links.map(({ url, label }) => (
+        <a
+          key={url}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            padding: "8px 14px",
+            borderRadius: 8,
+            border: "1px solid rgba(29,158,117,0.4)",
+            background: "rgba(29,158,117,0.12)",
+            color: "#8fd9bb",
+            fontSize: 13,
+            textDecoration: "none",
+          }}
+        >
+          📖 {label}
+        </a>
+      ))}
+    </div>
+  );
+}
+
 // The same question can trend once per ruleset
 const suggestionKey = (q) => `${q.ruleset}|${q.question.trim().toLowerCase()}`;
 
@@ -249,37 +278,19 @@ const getRandomQuestions = (count = SUGGESTION_COUNT) => {
 };
 
 export default function RefereeLLM({ onNavigate } = {}) {
-  // Helper function to render text with clickable links
-  const renderMessageWithLinks = (text) => {
+  // An answer's text: **bold**, "- " bullets and any links inside it. Its
+  // closing links are shown as buttons instead (see AnswerLinks).
+  const renderMessage = (text) => {
     if (typeof text !== 'string') return '';
-    const urlRegex = /(https?:\/\/[^\s]+)/g;
-    const parts = text.split(urlRegex);
-    // A cut-off answer ends "… (more) <url>" (see ask-referee): show that as
-    // one "(more)" link instead of the raw URL.
-    const isMore = (i) => i > 0 && parts[i - 1].endsWith('(more) ');
-
-    return parts.map((part, index) => {
-      if (part.match(urlRegex)) {
+    return text.replace(/^(\s*)[-*] /gm, '$1• ').split(/(https?:\/\/[^\s]+|\*\*[^*\n]+\*\*)/g).map((part, index) => {
+      if (/^https?:/.test(part)) {
         return (
-          <a
-            key={index}
-            href={part}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={isMore(index) ? `Read the full rules: ${part}` : undefined}
-            style={{
-              color: '#1d9e75',
-              textDecoration: 'underline',
-              fontWeight: isMore(index) ? 600 : undefined,
-            }}
-          >
-            {isMore(index) ? '(more)' : part}
+          <a key={index} href={part} target="_blank" rel="noopener noreferrer" style={{ color: '#1d9e75', textDecoration: 'underline' }}>
+            {part}
           </a>
         );
       }
-      return isMore(index + 1) && parts[index + 1]?.match(urlRegex)
-        ? part.slice(0, -'(more) '.length)
-        : part;
+      return /^\*\*.+\*\*$/.test(part) ? <strong key={index}>{part.slice(2, -2)}</strong> : part;
     });
   };
 
@@ -739,7 +750,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
       if (typeof data.content !== 'string') {
         // Malformed success response — treat as an error instead of pushing
         // a message with no content, which previously crashed the whole
-        // chat (renderMessageWithLinks called .split() on undefined,
+        // chat (the renderer called .split() on undefined,
         // unmounting the entire page to a blank screen).
         throw new Error('Received an empty response. Please try again.');
       }
@@ -1720,6 +1731,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
           const prevUserMsg = msg.role === 'assistant'
             ? messages.slice(0, idx).filter(m => m.role === 'user').pop()
             : null;
+          const { text, links } = msg.role === 'assistant' ? splitAnswer(msg.content) : { text: msg.content, links: [] };
           return (
             <div key={idx} style={{ maxWidth: 700, margin: msg.role === "user" ? "0 0 16px auto" : "0 auto 16px 0" }}>
               <div
@@ -1735,7 +1747,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
                 }}
-              >{renderMessageWithLinks(msg.content)}</div>
+              >{msg.role === 'assistant' ? renderMessage(text) : text}<AnswerLinks links={links} /></div>
               {msg.role === 'assistant' && !isGuest && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
                   <button

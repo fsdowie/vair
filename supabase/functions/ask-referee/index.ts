@@ -1,11 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { buildSystem, fullRulesLink } from './prompt.ts';
+import { answerRuleset, buildSystem } from './prompt.ts';
 import {
   activeStrikes, classify, cleanMessages, DISABLED_MESSAGE, handleStopped, HARMLESS_DAILY_LIMIT,
   obviousAbuse, RED_CARD_MESSAGE, STRIKE_LIMIT,
 } from './moderation.ts';
 import { isEnded } from '../_shared/email.ts';
 import { effectiveRuleset, rulesetById } from '../_shared/rulesets.ts';
+import { finishAnswer } from '../_shared/answers.ts';
 import {
   GUEST_IP_DAILY_LIMIT, GUEST_MESSAGE_LIMIT, GUEST_QUESTION_LIMIT, hashClientIp, isGuest,
 } from '../_shared/guest.ts';
@@ -197,9 +198,9 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: MODEL,
-        // Kept low to cap cost per question. Answers that hit it end with a
-        // "(more)" link to the full rules (see fullRulesLink in prompt.ts).
-        max_tokens: 300,
+        // A safety net: the prompt asks for about 80 words. Answers that still
+        // hit it are ended at the last full sentence (see finishAnswer).
+        max_tokens: 600,
         // Cached in blocks (see prompt.ts): Laws 2026/27 always, other
         // rulebooks only when the conversation mentions them, corrections last.
         system: buildSystem(messages, corrections, selected.id),
@@ -253,12 +254,10 @@ Deno.serve(async (req) => {
     // Find the text block by type rather than assuming index 0 — defensive
     // even with thinking disabled, in case other block types are ever added.
     let content = data.content.find((block) => block.type === 'text')?.text;
-    // If the answer hit the ceiling, end it with a "(more)" link to the full
-    // rules instead of stopping mid-word. The web and mobile chats show
-    // "(more) <url>" as one "(more)" link.
-    if (content && data.stop_reason === 'max_tokens') {
-      console.warn('Answer hit max_tokens:', userQuestion);
-      content = content.trimEnd() + '… (more) ' + fullRulesLink(messages, selected.id);
+    if (content) {
+      const truncated = data.stop_reason === 'max_tokens';
+      if (truncated) console.warn('Answer hit max_tokens:', userQuestion);
+      content = finishAnswer(content, answerRuleset(messages, selected.id), truncated);
     }
     if (!content) {
       console.error('Anthropic response had no text block:', JSON.stringify(data));

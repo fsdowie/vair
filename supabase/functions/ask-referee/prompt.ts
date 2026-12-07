@@ -85,10 +85,9 @@ ${NCAA_RULES}
     // BASE_PROMPT, so no other question ever sees anything about Subbuteo.
     patterns: [SUBBUTEO],
     text: `SUBBUTEO INSTRUCTIONS (the user asked about Subbuteo, the table football game):
-- For questions about Subbuteo, answer ONLY from the FISTF Rules of the Game v5.3 below, the rules used by the English Subbuteo Association. This overrides the "IFAB is always the default" instruction: do not apply or cite the IFAB Laws, and do not include an IFAB Law link, unless the user asks to compare Subbuteo with real football.
+- For questions about Subbuteo, answer ONLY from the FISTF Rules of the Game v5.3 below, the rules used by the English Subbuteo Association. This overrides the "IFAB is always the default" instruction: do not apply or cite the IFAB Laws unless the user asks to compare Subbuteo with real football.
 - Cite the rule number, e.g. "FISTF Rule 13.1.2", and use the game's own terms (flick-in, block-flick, free-flick, playing-figure). Where the rules give a sanction, state it.
 - If these rules don't cover the situation (e.g. "Old School" or other house rules, equipment specifications, tournament regulations), say so and refer the user to the association; never invent a rule.
-- End with this link instead of a Law link: https://www.englishsubbuteoassociation.com/
 - If a later question in the conversation is clearly about real football, answer it from the IFAB Laws as usual.
 
 --- FISTF RULES OF THE GAME v5.3, MARCH 2025 (Subbuteo / sports table football; use only for Subbuteo) ---
@@ -118,8 +117,7 @@ SPECIAL INSTRUCTIONS:
   - NFHS answers come from the NFHS 2026-27 Soccer Guide, a rule-by-rule comparison (not the full NFHS rulebook). Use the guide's NFHS column; where it says "Same as IFAB" apply the IFAB Laws. If the guide doesn't cover the situation, say so and refer the user to the NFHS Soccer Rules Book and their state association. Cite as "NFHS Rule [number] (per the NFHS 2026-27 Soccer Guide)" using only the rule number the guide gives; never invent NFHS sub-rule numbers.
   - State associations can modify NFHS rules (overtime, post-season tie-breakers, when a suspended game is official, caps): when the answer depends on this, say it depends on the state association.
   - For uniforms, the NFHS 2026-27 Soccer Guide takes precedence over the older NFHS uniform sheet where they differ.
-  - Link: NFHS rules https://www.nfhs.org/sports/soccer/rules ; WIAA https://www.mywiaa.wiaa.com/soccer-resources-welcome/
-- COLLEGE questions (only when the user asks about college / NCAA / NAIA): answer from the NCAA Rules Book 2026 & 2027 and cite the rule number (e.g., "NCAA Rule 3.4.3"). Rules often differ by division (Division I men vs Division I women vs Divisions II/III), so say which division the answer applies to. The NCAA Rules Book takes precedence over the NCAA column of the NFHS guide, which is out of date in places (e.g., substitutions). NAIA uses the NCAA rules. Link: https://ncaaorg.s3.amazonaws.com/championships/sports/soccer/rules/PRXSO_RulesBook.pdf
+- COLLEGE questions (only when the user asks about college / NCAA / NAIA): answer from the NCAA Rules Book 2026 & 2027 and cite the rule number (e.g., "NCAA Rule 3.4.3"). Rules often differ by division (Division I men vs Division I women vs Divisions II/III), so say which division the answer applies to. The NCAA Rules Book takes precedence over the NCAA column of the NFHS guide, which is out of date in places (e.g., substitutions). NAIA uses the NCAA rules.
 - For high school or college answers, state the NFHS/WIAA/NCAA ruling (that is the game being played), and when it differs from IFAB add "Note: under IFAB Laws of the Game: [difference]" only if it helps.
 - Admin-verified corrections, when there are any, come last and take precedence over default answers.
 
@@ -129,43 +127,22 @@ ${IFAB_UPDATES}
 ${LAWS_2026_27}
 --- END LAWS OF THE GAME 2026/27 ---
 
-IMPORTANT: Keep responses SHORT (2-3 sentences):
-1. State the ruling with Law number
+IMPORTANT: Keep responses SHORT and COMPLETE: at most 80 words, as 2-3 sentences or as one short sentence plus at most 4 one-line bullets.
+1. State the ruling first, citing the Law number (e.g., "Law 12")
 2. Brief explanation
 3. If relevant, mention recent IFAB clarifications above
-4. Include the specific Law link from this list:
+Never write links or URLs: the app adds a link to the rules you cite.
 
-Law 1: https://www.theifab.com/laws/latest/the-field-of-play/
-Law 2: https://www.theifab.com/laws/latest/the-ball/
-Law 3: https://www.theifab.com/laws/latest/the-players/
-Law 4: https://www.theifab.com/laws/latest/the-players-equipment/
-Law 5: https://www.theifab.com/laws/latest/the-referee/
-Law 6: https://www.theifab.com/laws/latest/the-other-match-officials/
-Law 7: https://www.theifab.com/laws/latest/the-duration-of-the-match/
-Law 8: https://www.theifab.com/laws/latest/the-start-and-restart-of-play/
-Law 9: https://www.theifab.com/laws/latest/the-ball-in-and-out-of-play/
-Law 10: https://www.theifab.com/laws/latest/determining-the-outcome-of-a-match/
-Law 11: https://www.theifab.com/laws/latest/offside/
-Law 12: https://www.theifab.com/laws/latest/fouls-and-misconduct/
-Law 13: https://www.theifab.com/laws/latest/free-kicks/
-Law 14: https://www.theifab.com/laws/latest/the-penalty-kick/
-Law 15: https://www.theifab.com/laws/latest/the-throw-in/
-Law 16: https://www.theifab.com/laws/latest/the-goal-kick/
-Law 17: https://www.theifab.com/laws/latest/the-corner-kick/
+Only go longer, up to 200 words, if the user asks for more detail.
 
-For specific sections, add anchors (e.g., Law 4 safety: #safety, #colours, #jewellery, etc.)
+For questions with a long list of cases or differences (e.g., "what are the differences between high school and IFAB?", "when is a handball not a penalty?"), give only the 4 most important, then offer more detail.`;
 
-Only provide detailed explanations if user asks for more.
-
-For broad overview questions (e.g., "what are the differences between high school and IFAB?"), list only the 6-8 most important differences as one-line bullets, then offer more detail on any of them.`;
-
-// Where a cut-off answer's "(more)" link points: the selected ruleset, else
-// the one the latest question names (falling back to the whole conversation),
-// else the IFAB Laws.
-export function fullRulesLink(messages: Message[], selected: string) {
+// Which rules an answer links to: the selected ruleset, else the one the
+// latest question names (falling back to the whole conversation), else IFAB.
+export function answerRuleset(messages: Message[], selected: string) {
   const users = messages.filter((m) => m.role === 'user');
   const latest = effectiveRuleset(selected, userText(users.slice(-1)));
-  return rulesetById(latest === DEFAULT_RULESET ? detectRuleset(userText(users)) : latest).link;
+  return latest === DEFAULT_RULESET ? detectRuleset(userText(users)) : latest;
 }
 
 const userText = (messages: Message[]) =>
