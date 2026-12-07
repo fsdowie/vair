@@ -158,6 +158,7 @@ const RULESET_LOGOS = {
     { src: "/logos/ecnl.svg", name: "ECNL", caption: "ECNL", href: "https://www.theecnl.com/" },
     { src: "/logos/mls-next.png", name: "MLS NEXT Academy Division (MLS NEXT 2)", caption: "MLS NEXT Academy", href: "https://www.mlssoccer.com/mlsnext/academy-division/" },
     { src: "/logos/ncaa.svg", name: "NCAA (college)", caption: "College (NCAA)", href: "https://www.ncaa.org/championships/playing-rules/soccer-playing-rules/" },
+    { src: "/logos/subbuteo.png", name: "Subbuteo (English Subbuteo Association)", caption: "Subbuteo", href: "https://www.englishsubbuteoassociation.com/", membersOnly: true },
   ],
 };
 
@@ -210,8 +211,9 @@ function RulesetLogoColumn({ side }) {
 
 // Logos shown to guests on every screen size (the side columns are hidden
 // below 1200px): the national competitions, to draw people from any region.
-// Guests can still ask about every ruleset, regional ones included.
-const GUEST_RULESET_LOGOS = RULESET_LOGOS.right;
+// Guests can still ask about every ruleset, regional ones and Subbuteo
+// included.
+const GUEST_RULESET_LOGOS = RULESET_LOGOS.right.filter(logo => !logo.membersOnly);
 
 function GuestRulesetLogos() {
   return (
