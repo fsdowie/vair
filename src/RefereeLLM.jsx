@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { supabase } from './supabaseClient';
 import InviteAccept from './InviteAccept';
+import { DEFAULT_RULESET, RULESETS, rulesetById } from '../supabase/functions/_shared/rulesets.ts';
 
 const EDGE_BASE = 'https://iunehbdazfzgfclkvvgd.supabase.co/functions/v1';
 const SUPABASE_ANON_KEY = 'sb_publishable_SU4BJ5e9RLDl-3iSZHo-3g_mbHpD9cn';
@@ -237,11 +238,14 @@ function GuestRulesetLogos() {
   );
 }
 
+// The same question can trend once per ruleset
+const suggestionKey = (q) => `${q.ruleset}|${q.question.trim().toLowerCase()}`;
+
 // Get random sample questions, in the same shape as trending questions
 // (answer: null means clicking it asks the AI).
 const getRandomQuestions = (count = SUGGESTION_COUNT) => {
   const shuffled = [...ALL_SAMPLE_QUESTIONS].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, Math.max(0, count)).map(question => ({ question, answer: null, clicks: 0 }));
+  return shuffled.slice(0, Math.max(0, count)).map(question => ({ question, answer: null, clicks: 0, ruleset: DEFAULT_RULESET }));
 };
 
 export default function RefereeLLM({ onNavigate } = {}) {
@@ -316,6 +320,9 @@ export default function RefereeLLM({ onNavigate } = {}) {
   const messagesEndRef = useRef(null);
   const [sampleQuestions, setSampleQuestions] = useState(() => getRandomQuestions());
   const [trendingQuestions, setTrendingQuestions] = useState(false);
+  const [ruleset, setRuleset] = useState(DEFAULT_RULESET); // dropdown next to the question
+  const [trendingFilter, setTrendingFilter] = useState(null); // ruleset id, null = all
+  const [trendingRulesets, setTrendingRulesets] = useState([]); // [{ id, count }]
   const [trendingHasMore, setTrendingHasMore] = useState(false);
   const [trendingLoadingMore, setTrendingLoadingMore] = useState(false);
   const [trendingLoaded, setTrendingLoaded] = useState(0); // real (non-example) questions shown so far
@@ -443,25 +450,36 @@ export default function RefereeLLM({ onNavigate } = {}) {
   // enough real history yet, since a mostly-empty list still needs examples.
   useEffect(() => {
     // Readable without a session too, so visitors see real rulings first.
+    let stale = false; // the filter changed before this answered
     fetch(`${EDGE_BASE}/get-recent-questions`, {
-      headers: { Authorization: `Bearer ${session?.access_token ?? SUPABASE_ANON_KEY}`, apikey: SUPABASE_ANON_KEY },
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${session?.access_token ?? SUPABASE_ANON_KEY}`,
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ruleset: trendingFilter }),
     })
       .then(r => r.json())
       .then(d => {
+        if (stale) return;
         const real = (Array.isArray(d.questions) ? d.questions : [])
           .filter(q => q && typeof q.question === 'string');
         if (real.length === 0) return;
-        const seen = new Set(real.map(q => q.question.trim().toLowerCase()));
-        const filler = getRandomQuestions(ALL_SAMPLE_QUESTIONS.length)
-          .filter(q => !seen.has(q.question.toLowerCase()))
-          .slice(0, SUGGESTION_COUNT - real.length);
+        const seen = new Set(real.map(suggestionKey));
+        // The examples are IFAB questions, so they don't pad a filtered list
+        const filler = trendingFilter ? [] : getRandomQuestions(ALL_SAMPLE_QUESTIONS.length)
+          .filter(q => !seen.has(suggestionKey(q)))
+          .slice(0, Math.max(0, SUGGESTION_COUNT - real.length));
+        setTrendingRulesets(Array.isArray(d.rulesets) ? d.rulesets : []);
         setSampleQuestions([...real, ...filler]);
         setTrendingQuestions(true);
         setTrendingLoaded(real.length);
         setTrendingHasMore(Boolean(d.has_more));
       })
       .catch(() => {});
-  }, [session]);
+    return () => { stale = true; };
+  }, [session, trendingFilter]);
 
   // "Show older questions": the next page of the same most-clicked-first list.
   const loadOlderQuestions = async () => {
@@ -475,14 +493,14 @@ export default function RefereeLLM({ onNavigate } = {}) {
           apikey: SUPABASE_ANON_KEY,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ offset: trendingLoaded }),
+        body: JSON.stringify({ offset: trendingLoaded, ruleset: trendingFilter }),
       });
       const d = await r.json();
       const more = (Array.isArray(d.questions) ? d.questions : []).filter(q => q && typeof q.question === 'string');
       setSampleQuestions(prev => {
         // Click counts can change between pages, so skip anything already shown
-        const seen = new Set(prev.map(q => q.question.trim().toLowerCase()));
-        return [...prev, ...more.filter(q => !seen.has(q.question.trim().toLowerCase()))];
+        const seen = new Set(prev.map(suggestionKey));
+        return [...prev, ...more.filter(q => !seen.has(suggestionKey(q)))];
       });
       setTrendingLoaded(n => n + more.length);
       setTrendingHasMore(Boolean(d.has_more) && more.length > 0);
@@ -671,7 +689,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
     return data.session;
   };
 
-  const askQuestion = async (text) => {
+  const askQuestion = async (text, rules = ruleset) => {
     if (!text.trim() || chatLoading) return;
 
     const userMessage = { role: "user", content: text };
@@ -697,7 +715,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
             Authorization: `Bearer ${activeSession.access_token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ messages: [...messages, userMessage] }),
+          body: JSON.stringify({ messages: [...messages, userMessage], ruleset: rules }),
         }
       );
 
@@ -755,13 +773,16 @@ export default function RefereeLLM({ onNavigate } = {}) {
     fetch(`${EDGE_BASE}/get-recent-questions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${clickToken}`, apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'click', question: item.question }),
+      body: JSON.stringify({ action: 'click', question: item.question, ruleset: item.ruleset }),
     }).catch(() => {});
+    // Follow-ups stay on the rules this question was answered under
+    const rules = rulesetById(item.ruleset).id;
+    setRuleset(rules);
     if (item.answer) {
       setError(null);
       setMessages(prev => [...prev, { role: "user", content: item.question }, { role: "assistant", content: item.answer }]);
     } else {
-      askQuestion(item.question);
+      askQuestion(item.question, rules);
     }
   };
 
@@ -769,13 +790,38 @@ export default function RefereeLLM({ onNavigate } = {}) {
   // trending questions on the landing page, and pinned to the bottom once a
   // conversation starts.
   const inputRow = (
-      <div style={{
+      <div className="vair-input-row" style={{
         maxWidth: 700,
         width: "100%",
         margin: "0 auto",
         display: "flex",
         gap: 12,
       }}>
+        <select
+          className="vair-ruleset-select"
+          value={ruleset}
+          onChange={e => setRuleset(e.target.value)}
+          disabled={chatLoading}
+          aria-label="Rules to answer from"
+          title="Answers are based on these rules"
+          style={{
+            width: 180,
+            minHeight: 52,
+            padding: "0 10px",
+            background: "#0b1f24",
+            border: `1px solid ${ruleset === DEFAULT_RULESET ? "rgba(29,158,117,0.3)" : "rgba(29,158,117,0.8)"}`,
+            borderRadius: 12,
+            color: "#e8f5e9",
+            fontSize: 14,
+            fontFamily: "inherit",
+            textOverflow: "ellipsis",
+            cursor: chatLoading ? "default" : "pointer",
+          }}
+        >
+          {RULESETS.map(r => (
+            <option key={r.id} value={r.id} style={{ background: "#0b1f24", color: "#e8f5e9" }}>{r.label}</option>
+          ))}
+        </select>
         <style>{`@keyframes mic-pulse{0%,100%{box-shadow:0 0 0 0 rgba(29,158,117,0.7)}50%{box-shadow:0 0 0 8px rgba(29,158,117,0)}}`}</style>
         {/* Mic button */}
         <button
@@ -819,6 +865,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
           disabled={chatLoading}
           style={{
             flex: 1,
+            minWidth: 0,
             minHeight: 52,
             maxHeight: 200,
             padding: "14px 16px",
@@ -1413,7 +1460,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
         {messages.length > 0 && (
           <div style={{ maxWidth: 700, margin: "0 auto 16px" }}>
             <button
-              onClick={() => { setMessages([]); setError(null); }}
+              onClick={() => { setMessages([]); setError(null); setRuleset(DEFAULT_RULESET); }}
               disabled={chatLoading}
               title="Start over and go back to the trending questions"
               style={{
@@ -1572,9 +1619,36 @@ export default function RefereeLLM({ onNavigate } = {}) {
                   👆 Tap a question to see its answer{trendingQuestions ? " — ⚡ marks an instant answer other referees already got" : ""}
                 </div>
               </div>
-              {sampleQuestions.map((q, i) => (
+              {trendingQuestions && trendingRulesets.length > 1 && (
+                <div role="group" aria-label="Filter trending questions by rules" style={{
+                  maxWidth: 600, width: "100%", display: "flex", flexWrap: "wrap", gap: 8,
+                }}>
+                  {[{ id: null }, ...trendingRulesets].map(({ id, count }) => {
+                    const active = trendingFilter === id;
+                    return (
+                      <button
+                        key={id ?? "all"}
+                        onClick={() => setTrendingFilter(id)}
+                        aria-pressed={active}
+                        style={{
+                          padding: "6px 14px",
+                          borderRadius: 999,
+                          border: `1px solid ${active ? "#1d9e75" : "rgba(29,158,117,0.35)"}`,
+                          background: active ? "#0e7a58" : "none",
+                          color: active ? "#ffffff" : "#8fd9bb",
+                          fontSize: 13,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {id ? `${rulesetById(id).tag} (${count})` : "All"}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {sampleQuestions.map(q => (
                 <button
-                  key={i}
+                  key={suggestionKey(q)}
                   onClick={() => handleSuggestionClick(q)}
                   style={{
                     maxWidth: 600,
@@ -1602,6 +1676,12 @@ export default function RefereeLLM({ onNavigate } = {}) {
                   }}
                 >
                   <span style={{ flex: 1, minWidth: 0 }}>{q.question}</span>
+                  <span title={`Answered under ${rulesetById(q.ruleset).label}`} style={{
+                    flexShrink: 0, padding: "2px 8px", borderRadius: 6, fontSize: 11, fontWeight: 600,
+                    background: "rgba(29,158,117,0.18)", color: "#8fd9bb", whiteSpace: "nowrap",
+                  }}>
+                    {rulesetById(q.ruleset).tag}
+                  </span>
                   {(q.answer || q.clicks > 0) && (
                     <span style={{ display: "flex", gap: 6, flexShrink: 0, fontSize: 12, color: "#8fd9bb" }}>
                       {q.clicks > 0 && (
@@ -1830,6 +1910,10 @@ export default function RefereeLLM({ onNavigate } = {}) {
         }
         @media (max-width: 1199px) {
           .vair-ruleset-logos { display: none !important; }
+        }
+        @media (max-width: 640px) {
+          .vair-input-row { flex-wrap: wrap; }
+          .vair-ruleset-select { width: 100% !important; min-height: 44px !important; }
         }
         @keyframes hint-bounce {
           0%, 100% { transform: translateY(0); }
