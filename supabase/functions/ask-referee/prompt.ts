@@ -7,6 +7,8 @@ import { NFHS_GUIDE } from './nfhs-guide.ts';
 import { NFHS_UNIFORMS } from './nfhs-uniforms.ts';
 import { WIAA_RULES } from './wiaa-rules.ts';
 import { NCAA_RULES } from './ncaa-rules.ts';
+import { SUBBUTEO_RULES } from './subbuteo-rules.ts';
+import { SUBBUTEO } from '../_shared/subbuteo.ts';
 import { LAWS_2026_27 } from './laws-2026-27.ts';
 import { LAWS_2025_26 } from './laws-2025-26.ts';
 
@@ -80,6 +82,21 @@ ${WIAA_RULES}
 ${NCAA_RULES}
 --- END NCAA RULES ---`,
   },
+  {
+    // Only when the user writes "Subbuteo". Its instructions live here, not in
+    // BASE_PROMPT, so no other question ever sees anything about Subbuteo.
+    patterns: [SUBBUTEO],
+    text: `SUBBUTEO INSTRUCTIONS (the user mentioned Subbuteo, the table football game):
+- For questions about Subbuteo, answer ONLY from the FISTF Rules of the Game v5.3 below, the rules used by the English Subbuteo Association. This overrides the "IFAB is always the default" instruction: do not apply or cite the IFAB Laws, and do not include an IFAB Law link, unless the user asks to compare Subbuteo with real football.
+- Cite the rule number, e.g. "FISTF Rule 13.1.2", and use the game's own terms (flick-in, block-flick, free-flick, playing-figure). Where the rules give a sanction, state it.
+- If these rules don't cover the situation (e.g. "Old School" or other house rules, equipment specifications, tournament regulations), say so and refer the user to the association; never invent a rule.
+- End with this link instead of a Law link: https://www.englishsubbuteoassociation.com/
+- If a later question in the conversation is clearly about real football, answer it from the IFAB Laws as usual.
+
+--- FISTF RULES OF THE GAME v5.3, MARCH 2025 (Subbuteo / sports table football; use only for Subbuteo) ---
+${SUBBUTEO_RULES}
+--- END FISTF RULES ---`,
+  },
 ];
 
 // Never changes between requests, so it's cached once and shared by every
@@ -147,6 +164,7 @@ For broad overview questions (e.g., "what are the differences between high schoo
 // question is about (falling back to the whole conversation), else the IFAB
 // Laws. Washington and college come before generic high school.
 const FULL_RULES_LINKS: Array<[RegExp[], string]> = [
+  [[SUBBUTEO], 'https://www.englishsubbuteoassociation.com/'],
   [COLLEGE, 'https://ncaaorg.s3.amazonaws.com/championships/sports/soccer/rules/PRXSO_RulesBook.pdf'],
   [[/\bwiaa\b/i, /\bwashington\b(?!\s+premier)/i],'https://www.mywiaa.wiaa.com/soccer-resources-welcome/'],
   [HIGH_SCHOOL, 'https://www.nfhs.org/sports/soccer/rules'],

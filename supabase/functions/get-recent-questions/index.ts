@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { hashClientIp } from '../_shared/guest.ts';
+import { SUBBUTEO } from '../_shared/subbuteo.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -93,7 +94,8 @@ Deno.serve(async (req) => {
     for (const log of logs ?? []) {
       const q = (log.question ?? '').trim();
       const key = questionKey(q);
-      if (!q) continue;
+      // Subbuteo questions are answered and logged, but never trend.
+      if (!q || SUBBUTEO.test(q)) continue;
       const existing = candidates.get(key);
       if (!existing) {
         candidates.set(key, { question: q, answer: log.answer ?? null, order: candidates.size });
