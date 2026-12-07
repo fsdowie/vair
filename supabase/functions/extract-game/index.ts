@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { guestForbidden, isGuest } from '../_shared/guest.ts';
+import { isEnded } from '../_shared/email.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -48,6 +49,11 @@ Deno.serve(async (req) => {
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     if (isGuest(user)) return guestForbidden(corsHeaders);
+    // A token issued before the account was disabled can outlive the ban.
+    if (isEnded(user)) {
+      return new Response(JSON.stringify({ success: false, error: 'This account has been disabled.' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     const { image_base64, media_type } = await req.json();
     if (!image_base64) throw new Error('image_base64 is required');

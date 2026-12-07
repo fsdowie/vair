@@ -1,6 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { buildSystem, fullRulesLink } from './prompt.ts';
 import {
+  activeStrikes, classify, cleanMessages, DISABLED_MESSAGE, handleStopped, HARMLESS_DAILY_LIMIT,
+  obviousAbuse, RED_CARD_MESSAGE, STRIKE_LIMIT,
+} from './moderation.ts';
+import { isEnded } from '../_shared/email.ts';
+import {
   GUEST_IP_DAILY_LIMIT, GUEST_MESSAGE_LIMIT, GUEST_QUESTION_LIMIT, hashClientIp, isGuest,
 } from '../_shared/guest.ts';
 
@@ -50,16 +55,28 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { messages } = await req.json();
-    if (!messages || !Array.isArray(messages)) {
-      return new Response(
-        JSON.stringify({ error: 'Invalid messages format' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body),
+      { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
     const isAdmin = user.email === ADMIN_EMAIL;
     const guest = isGuest(user);
+
+    // Disabled accounts: a token issued before the ban can still be valid for
+    // up to an hour, so check here and not just at login. Guests have no
+    // account to disable; their strikes block them.
+    if (!isAdmin) {
+      if ((await activeStrikes(supabase, user.id)).length >= STRIKE_LIMIT) {
+        return reply({ error: RED_CARD_MESSAGE, redCard: true }, 403);
+      }
+      if (isEnded(user)) return reply({ error: DISABLED_MESSAGE, redCard: true }, 403);
+    }
+
+    const { messages: rawMessages } = await req.json();
+    if (!rawMessages || !Array.isArray(rawMessages)) return reply({ error: 'Invalid messages format' }, 400);
+    const cleaned = cleanMessages(rawMessages);
+    if ('error' in cleaned) return reply({ error: cleaned.error }, 400);
+    const { messages } = cleaned;
+
     const isFollowup = messages.filter(m => m.role === 'user').length > 1;
     const ipHash = guest ? await hashClientIp(req) : null;
 
@@ -92,8 +109,14 @@ Deno.serve(async (req) => {
         const { count: ipCount, error: ipError } = await supabase
           .from('questions_log').select('*', { count: 'exact', head: true })
           .eq('ip_hash', ipHash).gte('created_at', since);
+        // Stopped questions count too, so new guest sessions can't be used
+        // to keep sending junk from one address.
+        const { count: stoppedCount, error: stoppedError } = await supabase
+          .from('moderation_events').select('*', { count: 'exact', head: true })
+          .eq('ip_hash', ipHash).gte('created_at', since);
+        if (stoppedError) console.error('Error counting stopped guest questions by IP:', stoppedError);
         if (ipError) console.error('Error counting guest questions by IP:', ipError);
-        else if ((ipCount ?? 0) >= GUEST_IP_DAILY_LIMIT) {
+        else if ((ipCount ?? 0) + (stoppedCount ?? 0) >= GUEST_IP_DAILY_LIMIT) {
           return guestLimitResponse('Too many guest questions from your network today. Request an invite to keep asking!');
         }
       }
@@ -127,6 +150,32 @@ Deno.serve(async (req) => {
 
     // Get the last user message (the question)
     const userQuestion = messages.filter(m => m.role === 'user').pop()?.content || '';
+
+    // Guardrails (see moderation.ts): anything that isn't a soccer rules
+    // question stops here, before the rulebooks are sent to the AI. Stopped
+    // questions aren't logged in questions_log, so they use up none of the
+    // allowance and never trend.
+    if (!isAdmin) {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { count: harmlessCount } = await supabase
+        .from('moderation_events').select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id).eq('category', 'harmless').gte('created_at', since);
+      if ((harmlessCount ?? 0) >= HARMLESS_DAILY_LIMIT) {
+        return reply({ error: 'Too many messages that are not soccer rules questions. Please try again tomorrow.' }, 429);
+      }
+    }
+    const verdict = obviousAbuse(messages) ? 'abusive' : await classify(messages, ANTHROPIC_API_KEY);
+    if (verdict && verdict !== 'rules') {
+      let exempt = isAdmin;
+      if (!exempt && !guest) {
+        const { data: profile } = await supabase.from('profiles').select('is_admin').eq('id', user.id).maybeSingle();
+        exempt = profile?.is_admin === true;
+      }
+      const { message, redCard } = await handleStopped(supabase, {
+        user, token, question: userQuestion, category: verdict, ipHash, guest, exempt,
+      });
+      return redCard ? reply({ error: message, redCard: true }, 403) : reply({ content: message, moderated: true });
+    }
 
     // Fetch active corrections from DB
     const { data: corrections } = await supabase

@@ -87,6 +87,19 @@ Deno.serve(async (req) => {
       profileMap[p.id] = p.is_admin;
     });
 
+    // Strikes and red cards from the question guardrails
+    const { data: strikeRows, error: strikesErr } = await supabaseAdmin
+      .from('moderation_events')
+      .select('user_id, question, category, created_at')
+      .in('category', ['off_topic', 'abusive'])
+      .is('cleared_at', null)
+      .order('created_at', { ascending: true });
+    if (strikesErr) console.error('Error fetching strikes:', strikesErr);
+    const { data: cardRows, error: cardsErr } = await supabaseAdmin
+      .from('red_cards').select('user_id, created_at, email_sent').is('lifted_at', null);
+    if (cardsErr) console.error('Error fetching red cards:', cardsErr);
+    const cards = new Map((cardRows ?? []).map((c) => [c.user_id, { created_at: c.created_at, email_sent: c.email_sent }]));
+
     // Return user list with basic info
     const userList = users.map(user => ({
       id: user.id,
@@ -96,6 +109,9 @@ Deno.serve(async (req) => {
       email_confirmed_at: user.email_confirmed_at,
       is_admin: profileMap[user.id] ?? false,
       is_ended: !!user.banned_until && new Date(user.banned_until) > new Date(),
+      red_card: cards.get(user.id) ?? null,
+      strikes: (strikeRows ?? []).filter((s) => s.user_id === user.id)
+        .map(({ question, category, created_at }) => ({ question, category, created_at })),
     }));
 
     return new Response(

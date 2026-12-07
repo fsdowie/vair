@@ -106,7 +106,7 @@ export default function UsersTab() {
                   {user.email_confirmed_at ? '✓ Confirmed' : '✗ Unconfirmed'}
                 </Text>
                 <Text style={[styles.metaText, { color: user.is_ended ? colors.red : colors.greenBright, fontWeight: '700' }]}>
-                  {user.is_ended ? 'Ended' : 'Active'}
+                  {user.red_card ? '🟥 Red card' : user.is_ended ? 'Ended' : 'Active'}
                 </Text>
               </View>
 
