@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { guestForbidden, isGuest } from '../_shared/guest.ts';
+import { isEnded } from '../_shared/email.ts';
 import { LAW12_REFERENCE } from './law12-reference.ts';
 
 const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')!;
@@ -43,6 +44,11 @@ Deno.serve(async (req) => {
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     if (isGuest(user)) return guestForbidden(corsHeaders);
+    // A token issued before the account was disabled can outlive the ban.
+    if (isEnded(user)) {
+      return new Response(JSON.stringify({ success: false, error: 'This account has been disabled.' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     const body = await req.json();
     const {

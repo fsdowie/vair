@@ -68,6 +68,19 @@ Deno.serve(async (req) => {
     });
     if (updateErr) throw new Error(updateErr.message);
 
+    // Reactivating is a clean slate: lift the red card and clear the strikes,
+    // or ask-referee would keep refusing them (see ask-referee/moderation.ts).
+    if (!end_dated) {
+      const now = new Date().toISOString();
+      const { error: strikesErr } = await supabaseAdmin.from("moderation_events")
+        .update({ cleared_at: now }).eq("user_id", target_user_id).is("cleared_at", null);
+      const { error: cardErr } = await supabaseAdmin.from("red_cards")
+        .update({ lifted_at: now, lifted_by: caller.id }).eq("user_id", target_user_id).is("lifted_at", null);
+      if (strikesErr || cardErr) {
+        throw new Error(`Account enabled, but its strikes were not cleared: ${(strikesErr ?? cardErr)!.message}`);
+      }
+    }
+
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

@@ -101,6 +101,7 @@ export default function Admin() {
 
   // Admin role management
   const [adminChanges, setAdminChanges] = useState({}); // { [user_id]: is_admin }
+  const [strikesUser, setStrikesUser] = useState(null); // user whose strikes are shown
   // Shared password-confirmation modal for sensitive user actions:
   // { type: 'roles' } | { type: 'end_date', user, endDated } | { type: 'delete', user }
   const [confirmAction, setConfirmAction] = useState(null);
@@ -834,8 +835,16 @@ export default function Admin() {
                     </td>
                     <td style={styles.td}>
                       <span style={{ color: user.is_ended ? '#ef9a9a' : '#1d9e75', fontWeight: 'bold' }}>
-                        {user.is_ended ? 'Ended' : 'Active'}
+                        {user.red_card ? '🟥 Red card' : user.is_ended ? 'Ended' : 'Active'}
                       </span>
+                      {user.strikes?.length > 0 && (
+                        <button
+                          onClick={() => setStrikesUser(user)}
+                          style={{ display: 'block', marginTop: 4, padding: 0, background: 'none', border: 'none', color: '#ffb74d', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}
+                        >
+                          {user.strikes.length} {user.strikes.length === 1 ? 'strike' : 'strikes'}
+                        </button>
+                      )}
                     </td>
                     <td style={styles.td}>
                       <div style={{ display: 'flex', gap: 8 }}>
@@ -863,6 +872,33 @@ export default function Admin() {
             )}
           </tbody>
         </table>
+
+        {/* Questions behind a user's strikes (see ask-referee/moderation.ts) */}
+        {strikesUser && (
+          <div onClick={() => setStrikesUser(null)} style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: '#0d2137', border: '1px solid rgba(29,158,117,0.35)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 560, maxHeight: '80vh', overflowY: 'auto' }}>
+              <h3 style={{ color: '#5ecda4', marginBottom: 8, fontSize: 18 }}>Strikes: {strikesUser.email}</h3>
+              <p style={{ color: 'rgba(232,245,233,0.6)', fontSize: 13, marginBottom: 16 }}>
+                {strikesUser.red_card
+                  ? `Red card on ${new Date(strikesUser.red_card.created_at).toLocaleString()}. ${strikesUser.red_card.email_sent ? 'The user was emailed these questions.' : 'The email to the user could not be sent.'} Reactivate enables the account and clears the strikes.`
+                  : 'The third strike disables the account automatically.'}
+              </p>
+              <ol style={{ paddingLeft: 20, margin: '0 0 20px' }}>
+                {strikesUser.strikes.map(s => (
+                  <li key={s.created_at} style={{ marginBottom: 12, fontSize: 14, overflowWrap: 'anywhere' }}>
+                    {s.question}
+                    <div style={{ fontSize: 12, color: 'rgba(232,245,233,0.5)' }}>
+                      {s.category === 'abusive' ? 'Foul or abusive language' : 'Not about soccer rules'} · {new Date(s.created_at).toLocaleString()}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <div style={{ textAlign: 'right' }}>
+                <button onClick={() => setStrikesUser(null)} style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 8, color: '#e8f5e9', fontSize: 14, padding: '10px 20px', cursor: 'pointer' }}>Close</button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Password confirmation modal */}
         {confirmAction && (

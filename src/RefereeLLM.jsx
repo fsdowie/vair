@@ -335,6 +335,8 @@ export default function RefereeLLM({ onNavigate } = {}) {
   });
   const [guestLimit, setGuestLimit] = useState(2);
   const [guestLimitHit, setGuestLimitHit] = useState(false);
+  // Set when the server shows a red card (see ask-referee/moderation.ts)
+  const [redCard, setRedCard] = useState(null);
   const [guestUsed, setGuestUsed] = useState(() => {
     try { return Number(localStorage.getItem(GUEST_USED_KEY)) || 0; } catch { return 0; }
   });
@@ -596,6 +598,9 @@ export default function RefereeLLM({ onNavigate } = {}) {
         setResetEmailSent(true);
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error?.code === 'user_banned' || /banned/i.test(error?.message ?? '')) {
+          throw new Error('This account has been disabled. Please check your email, or write to vaireferee@gmail.com.');
+        }
         if (error) throw error;
       }
     } catch (error) {
@@ -705,6 +710,11 @@ export default function RefereeLLM({ onNavigate } = {}) {
         setMessages(prev => prev.slice(0, -1));
         setInput(text);
         openAuth('signup');
+        return;
+      }
+      if (data.redCard) {
+        setMessages([]);
+        setRedCard(data.error);
         return;
       }
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -975,6 +985,36 @@ export default function RefereeLLM({ onNavigate } = {}) {
 
   // Auth form: guests (no session, or an anonymous one) see it when they ask
   // for it or have used up their free questions; otherwise they get the chat.
+  if (redCard) {
+    return (
+      <div style={{
+        minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
+        padding: 24, background: "#0a1628", color: "#e8f5e9", textAlign: "center",
+      }}>
+        <div role="alert" style={{ maxWidth: 480 }}>
+          <div aria-hidden="true" style={{
+            width: 90, height: 126, margin: "0 auto 28px", borderRadius: 10,
+            background: "#d32f2f", transform: "rotate(8deg)", boxShadow: "0 12px 32px rgba(211,47,47,0.4)",
+          }} />
+          <p style={{ fontSize: 17, lineHeight: 1.6, margin: "0 0 24px" }}>{redCard.replace(/^🟥 /, "")}</p>
+          <button
+            onClick={async () => {
+              // Guests keep their session: it's what keeps them blocked.
+              if (!isGuest) await supabase.auth.signOut({ scope: 'local' });
+              setRedCard(null);
+            }}
+            style={{
+              background: "transparent", border: "1px solid rgba(232,245,233,0.3)", borderRadius: 8,
+              color: "#e8f5e9", fontSize: 14, padding: "10px 24px", cursor: "pointer",
+            }}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (isGuest && showAuth) {
     const authInputStyle = {
       padding: 12,
