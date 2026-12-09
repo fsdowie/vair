@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { hashClientIp } from '../_shared/guest.ts';
 import { SUBBUTEO } from '../_shared/subbuteo.ts';
 import { detectRuleset, RULESETS } from '../_shared/rulesets.ts';
+import { finishAnswer } from '../_shared/answers.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -134,7 +135,11 @@ Deno.serve(async (req) => {
       .sort((a, b) => b.clicks - a.clicks || a.order - b.order);
     const questions = ranked
       .slice(offset, offset + TRENDING_COUNT)
-      .map(({ question, answer, clicks, ruleset }) => ({ question, answer, clicks, ruleset }));
+      // Answers saved before links were added by code may be cut off or have
+      // dead links; finishAnswer cleans those up and leaves the rest as is.
+      .map(({ question, answer, clicks, ruleset }) => (
+        { question, answer: answer && finishAnswer(answer, ruleset), clicks, ruleset }
+      ));
 
     return json({ questions, has_more: ranked.length > offset + TRENDING_COUNT, rulesets });
   } catch (error) {

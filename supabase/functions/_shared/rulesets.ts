@@ -18,22 +18,23 @@ export type Ruleset = {
   label: string; // dropdown
   tag: string; // short form on trending questions
   keyword: string; // naming this in a question loads the ruleset's rulebooks
-  link: string;
+  link: string; // the league's own published rules (update each season); added to answers by answers.ts
+  linkLabel: string; // its button
 };
 
 export const DEFAULT_RULESET = 'ifab';
 
 // In dropdown order.
 export const RULESETS: Ruleset[] = [
-  { id: 'ifab', label: 'IFAB Laws', tag: 'IFAB', keyword: '', link: 'https://www.theifab.com/laws/latest/' },
-  { id: 'ecnl', label: 'ECNL', tag: 'ECNL', keyword: 'ECNL', link: 'https://www.theecnl.com/' },
-  { id: 'ea', label: 'Elite Academy (EA)', tag: 'EA', keyword: 'EA', link: 'https://eliteacademyleague.com/' },
-  { id: 'n1', label: 'National 1', tag: 'National 1', keyword: 'N1', link: 'https://national1league.org/' },
-  { id: 'mls_next', label: 'MLS NEXT Academy', tag: 'MLS NEXT', keyword: 'MLS NEXT Academy Division', link: 'https://www.mlssoccer.com/mlsnext/academy-division/' },
-  { id: 'nfhs', label: 'High School (NFHS)', tag: 'NFHS', keyword: 'NFHS', link: 'https://www.nfhs.org/sports/soccer/rules' },
-  { id: 'wiaa', label: 'Washington HS (WIAA)', tag: 'WIAA', keyword: 'WIAA', link: 'https://www.mywiaa.wiaa.com/soccer-resources-welcome/' },
-  { id: 'ncaa', label: 'College (NCAA)', tag: 'NCAA', keyword: 'NCAA', link: 'https://ncaaorg.s3.amazonaws.com/championships/sports/soccer/rules/PRXSO_RulesBook.pdf' },
-  { id: 'subbuteo', label: 'Subbuteo', tag: 'Subbuteo', keyword: 'Subbuteo', link: 'https://www.englishsubbuteoassociation.com/' },
+  { id: 'ifab', label: 'IFAB Laws', tag: 'IFAB', keyword: '', link: 'https://www.theifab.com/laws-of-the-game-documents/', linkLabel: 'Read the Laws of the Game' },
+  { id: 'ecnl', label: 'ECNL', tag: 'ECNL', keyword: 'ECNL', link: 'https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/ecnlschool.sidearmsports.com/documents/2026/8/17/ECNL_Competition_Rules_2026-2027.pdf', linkLabel: 'Read the ECNL rules (PDF)' },
+  { id: 'ea', label: 'Elite Academy (EA)', tag: 'EA', keyword: 'EA', link: 'https://eliteacademyleague.com/wp-content/uploads/2026/09/EA-STANDARDS-RULES-2026_27_Sept.pdf', linkLabel: 'Read the EA rules (PDF)' },
+  { id: 'n1', label: 'National 1', tag: 'National 1', keyword: 'N1', link: 'https://national1league.org/about/rules-handbook/', linkLabel: 'Read the National 1 rules' },
+  { id: 'mls_next', label: 'MLS NEXT Academy', tag: 'MLS NEXT', keyword: 'MLS NEXT Academy Division', link: 'https://images.mlssoccer.com/image/upload/v1786468196/assets/documents/MLS_NEXT_AD_Rules_and_Regulations_2026-27_Final_jiohet.pdf', linkLabel: 'Read the MLS NEXT Academy rules (PDF)' },
+  { id: 'nfhs', label: 'High School (NFHS)', tag: 'NFHS', keyword: 'NFHS', link: 'https://assets.nfhs.org/storyblok/f/1022696/x/fe49ac77ea/2026-27-soccer-guide-final.pdf', linkLabel: 'Read the NFHS Soccer Guide (PDF)' },
+  { id: 'wiaa', label: 'Washington HS (WIAA)', tag: 'WIAA', keyword: 'WIAA', link: 'https://assets-rst7.rschooltoday.com/rst7files/uploads/sites/772/2023/07/16182412/WIAA-FIFA-Soccer-Modifications-19-20.pdf', linkLabel: 'Read the WIAA modifications (PDF)' },
+  { id: 'ncaa', label: 'College (NCAA)', tag: 'NCAA', keyword: 'NCAA', link: 'https://ncaaorg.s3.amazonaws.com/championships/sports/soccer/rules/PRXSO_RulesBook.pdf', linkLabel: 'Read the NCAA rules book (PDF)' },
+  { id: 'subbuteo', label: 'Subbuteo', tag: 'Subbuteo', keyword: 'Subbuteo', link: 'https://www.englishsubbuteoassociation.com/', linkLabel: 'Visit the English Subbuteo Association' },
 ];
 
 export const rulesetById = (id: unknown): Ruleset => RULESETS.find((r) => r.id === id) ?? RULESETS[0];
