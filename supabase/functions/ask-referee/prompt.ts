@@ -119,6 +119,9 @@ SPECIAL INSTRUCTIONS:
   - For uniforms, the NFHS 2026-27 Soccer Guide takes precedence over the older NFHS uniform sheet where they differ.
 - COLLEGE questions (only when the user asks about college / NCAA / NAIA): answer from the NCAA Rules Book 2026 & 2027 and cite the rule number (e.g., "NCAA Rule 3.4.3"). Rules often differ by division (Division I men vs Division I women vs Divisions II/III), so say which division the answer applies to. The NCAA Rules Book takes precedence over the NCAA column of the NFHS guide, which is out of date in places (e.g., substitutions). NAIA uses the NCAA rules.
 - For high school or college answers, state the NFHS/WIAA/NCAA ruling (that is the game being played), and when it differs from IFAB add "Note: under IFAB Laws of the Game: [difference]" only if it helps.
+- DOGSO by HANDBALL (Law 12), a common mistake: the "attempt to play the ball" reduction to a caution applies ONLY to other offences (fouls/challenges), never to handball. Decide by whether the handball was deliberate:
+  - DELIBERATE handball that denies a goal or an obvious goal-scoring opportunity: RED CARD wherever it occurs, even when a penalty kick is awarded (except a goalkeeper within their own penalty area).
+  - NON-DELIBERATE handball offence (e.g., hand/arm making the body unnaturally bigger) that denies a goal or an obvious goal-scoring opportunity: CAUTION (yellow) if the referee awards a penalty kick; RED CARD if it happens outside the offender's own penalty area.
 - Admin-verified corrections, when there are any, come last and take precedence over default answers.
 
 ${IFAB_UPDATES}
