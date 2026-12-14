@@ -34,9 +34,9 @@ async function callPublicFunction(name, body) {
   return data;
 }
 
-// Mirrors the auth flow in src/RefereeLLM.jsx: "Sign Up" files an access
-// request (request-access) that an admin activates from the Admin panel —
-// there's no self-service signup. If the email already has an account, it
+// Mirrors the auth flow in src/RefereeLLM.jsx: "Sign Up" (request-access)
+// emails a link to create their password, or holds the sign-up for an admin
+// if it can't send. If the email already has an account, it
 // steers them to "send yourself a reset link" instead.
 export default function AuthScreen() {
   const [view, setView] = useState('login'); // 'login' | 'signup' (request access)
@@ -44,7 +44,7 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [accessRequested, setAccessRequested] = useState(null); // null | 'requested' | 'pending'
+  const [accessRequested, setAccessRequested] = useState(null); // null | 'sent' | 'requested' | 'pending'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [existingAccountEmail, setExistingAccountEmail] = useState(null);
@@ -177,8 +177,10 @@ export default function AuthScreen() {
 
             {view === 'signup' && accessRequested ? (
               <Text style={[styles.successText, styles.requestedText]}>
-                {accessRequested === 'pending'
-                  ? `✅ We already have your request for ${email.trim()}. You'll get an email with your invite as soon as it's approved.`
+                {accessRequested === 'sent'
+                  ? `📧 Almost there, ${firstName.trim()}! We've emailed ${email.trim()} a link to create your password. Check your inbox (and spam folder).`
+                  : accessRequested === 'pending'
+                  ? `✅ We already have your request for ${email.trim()}. You'll get an email with a link to create your password as soon as it's approved.`
                   : `✅ Thanks, ${firstName.trim()}! Your request has been sent. You'll get an email at ${email.trim()} with a link to create your password as soon as it's approved.`}
               </Text>
             ) : (
@@ -186,7 +188,7 @@ export default function AuthScreen() {
                 {view === 'signup' && (
                   <>
                     <Text style={styles.subtext}>
-                      VAiR is invite-only for now. Tell us who you are and we'll email you an invite.
+                      Free: 5 questions a day, plus the referee tools. We'll email you a link to create your password.
                     </Text>
                     <View style={styles.nameRow}>
                       <TextInput
@@ -239,7 +241,7 @@ export default function AuthScreen() {
                   {loading ? (
                     <ActivityIndicator color={colors.text} />
                   ) : (
-                    <Text style={styles.buttonText}>{view === 'login' ? 'Login' : 'Request an invite'}</Text>
+                    <Text style={styles.buttonText}>{view === 'login' ? 'Login' : 'Sign up free'}</Text>
                   )}
                 </TouchableOpacity>
               </>

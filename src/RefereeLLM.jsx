@@ -296,8 +296,8 @@ export default function RefereeLLM({ onNavigate } = {}) {
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  // 'login' | 'signup' (request access) | 'forgot'. A ?signup link (sent in
-  // Admin "Invite by text" messages) opens straight on the request form.
+  // 'login' | 'signup' | 'forgot'. A ?signup link (sent in Admin "Invite by
+  // text" messages) opens straight on the sign-up form.
   const [authView, setAuthView] = useState(() => (
     new URLSearchParams(window.location.search).has('signup') ? 'signup' : 'login'
   ));
@@ -306,7 +306,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [honeypot, setHoneypot] = useState(''); // hidden field — only bots fill it
-  const [accessRequested, setAccessRequested] = useState(null); // null | 'requested' | 'pending'
+  const [accessRequested, setAccessRequested] = useState(null); // null | 'sent' | 'requested' | 'pending'
   const [authError, setAuthError] = useState(null);
   const [existingAccountEmail, setExistingAccountEmail] = useState(null); // set when a requested email already has an account
   const [resetEmailSent, setResetEmailSent] = useState(false);
@@ -606,8 +606,8 @@ export default function RefereeLLM({ onNavigate } = {}) {
 
     try {
       if (authView === 'signup') {
-        // Self-service signup is replaced by an access request that an admin
-        // activates from the Admin panel (request-access edge function).
+        // Emails a link to create their password (request-access edge
+        // function), or holds the sign-up for an admin if it can't send.
         const data = await callPublicFunction('request-access', {
           first_name: firstName,
           last_name: lastName,
@@ -733,7 +733,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
       const data = await res.json();
       if (res.status === 429 && data.guest) {
         // Free questions used up: drop the unanswered question and show the
-        // request-an-invite form, explaining why.
+        // sign-up form, explaining why.
         if (data.guestLimit) setGuestLimit(data.guestLimit);
         setGuestLimitHit(true);
         setMessages(prev => prev.slice(0, -1));
@@ -1125,7 +1125,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
               lineHeight: 1.5,
               textAlign: "center",
             }}>
-              You've used your {guestLimit} free questions. Request an invite to keep
+              You've used your {guestLimit} free questions. Sign up free to keep
               asking VAiR, or log in if you already have an account.
             </div>
           )}
@@ -1181,9 +1181,11 @@ export default function RefereeLLM({ onNavigate } = {}) {
               lineHeight: 1.6,
               textAlign: "center",
             }}>
-              {accessRequested === 'pending'
-                ? <>✅ We already have your request for <strong>{email.trim()}</strong>. You'll get an email with your invite as soon as it's approved.</>
-                : <>✅ Thanks, {firstName.trim()}! Your request has been sent. You'll get an email at <strong>{email.trim()}</strong> with a link to create your password as soon as it's approved.</>}
+              {accessRequested === 'sent'
+                ? <>📧 Almost there, {firstName.trim()}! We've emailed <strong>{email.trim()}</strong> a link to create your password. Check your inbox (and spam folder).</>
+                : accessRequested === 'pending'
+                ? <>✅ We already have your request for <strong>{email.trim()}</strong>. You'll get an email with a link to create your password as soon as it's approved.</>
+                : <>✅ Thanks, {firstName.trim()}! You'll get an email at <strong>{email.trim()}</strong> with a link to create your password as soon as it's approved.</>}
             </div>
           ) : authView === 'forgot' && resetEmailSent ? (
             <div style={{
@@ -1203,7 +1205,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
             {authView === 'signup' && (
               <>
                 <div style={{ fontSize: 13, color: "rgba(232,245,233,0.6)", lineHeight: 1.5 }}>
-                  VAiR is invite-only for now. Tell us who you are and we'll email you an invite.
+                  Free: 5 questions a day, plus the referee tools. We'll email you a link to create your password.
                 </div>
                 <div style={{ display: "flex", gap: 12 }}>
                   <input
@@ -1287,7 +1289,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
             >
               {loading
                 ? (authView === 'login' ? "Loading..." : "Sending…")
-                : ({ login: 'Login', signup: 'Request an invite', forgot: 'Send reset link' })[authView]}
+                : ({ login: 'Login', signup: 'Sign up free', forgot: 'Send reset link' })[authView]}
             </button>
             {authView === 'login' && (
               <button type="button" onClick={() => switchAuthView('forgot')} style={authLinkStyle}>
@@ -1454,7 +1456,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
                   whiteSpace: "nowrap",
                 }}
               >
-                Request an invite
+                Sign up free
               </button>
             </div>
           )}
@@ -1572,7 +1574,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
                   color: "rgba(232,245,233,0.8)",
                 }}>
                   <div style={{ fontWeight: 600, color: "#5ecda4", marginBottom: 6 }}>
-                    Request access to unlock
+                    Sign up free to unlock
                   </div>
                   <div>🔁 <b>More questions:</b> 5 every day instead of {guestLimit} in total</div>
                   <div>🧰 <b>Referee tools:</b> misconduct report writer, games organizer, and reporting answers for review</div>
@@ -1590,7 +1592,7 @@ export default function RefereeLLM({ onNavigate } = {}) {
                       cursor: "pointer",
                     }}
                   >
-                    Request access
+                    Sign up free
                   </button>
                 </div>
               )}

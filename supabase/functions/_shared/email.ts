@@ -88,7 +88,7 @@ export async function createInvitation(admin: SupabaseClient, inv: {
   first_name?: string | null;
   last_name?: string | null;
   access_request_id?: string | null;
-  invited_by: string;
+  invited_by: string | null; // null: self sign-up
 }): Promise<string> {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -104,6 +104,52 @@ export async function createInvitation(admin: SupabaseClient, inv: {
   });
   if (error) throw new Error(error.message);
   return `${APP_URL}/?invite=${token}`;
+}
+
+// The "create your password" email: sent straight away on sign-up
+// (request-access), when an admin activates a request held for approval,
+// and as a reminder to people who haven't signed in yet.
+export function accountEmail(firstName: string, link: string, kind: "signup" | "approved" | "reminder") {
+  const greeting = `Hi ${escapeHtml(firstName)},`;
+  if (kind === "signup") {
+    return renderActionEmail({
+      subject: "Finish signing up for VAiR",
+      greeting,
+      headline: "Welcome to VAiR. One step left.",
+      body: `Click below to create your password, then you're in: 5 questions a day to the AI Referee,
+             instant, citable rulings on the Laws of the Game, misconduct reports in a few taps, and more.
+             The link is valid for 30 days.`,
+      bodyText: "Use the link below to create your password, then you're in. The link is valid for 30 days.",
+      ctaLabel: "Create your password →",
+      ctaUrl: link,
+      footnote: "Didn't sign up for VAiR? Just ignore this email.<br>— The VAiR team",
+    });
+  }
+  return kind === "reminder"
+    ? renderActionEmail({
+      subject: "Your VAiR account is waiting for you",
+      greeting,
+      headline: "You haven't connected to VAiR yet — your account is ready whenever you are.",
+      body: `Just a quick reminder: your access request was approved, but you haven't signed in yet.
+             Click below to create your password and start asking the AI Referee your toughest calls.
+             The link is valid for 30 days.`,
+      bodyText: "Just a quick reminder: your access request was approved, but you haven't signed in yet. Use the link below to create your password. The link is valid for 30 days.",
+      ctaLabel: "Create your password →",
+      ctaUrl: link,
+      footnote: "Questions? Just reply to this email.<br>— The VAiR team",
+    })
+    : renderActionEmail({
+      subject: "Your VAiR access is approved",
+      greeting,
+      headline: "Welcome to VAiR — your account is ready.",
+      body: `Thanks for requesting access. Click below to create your password, then you're in:
+             instant, citable rulings on the Laws of the Game, misconduct reports in a few taps, and more.
+             The link is valid for 30 days.`,
+      bodyText: "Thanks for requesting access. Use the link below to create your password, then you're in. The link is valid for 30 days.",
+      ctaLabel: "Create your password →",
+      ctaUrl: link,
+      footnote: "Questions? Just reply to this email.<br>— The VAiR team",
+    });
 }
 
 export function isEnded(user: User) {
