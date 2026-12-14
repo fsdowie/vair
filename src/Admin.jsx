@@ -1377,9 +1377,10 @@ export default function Admin() {
                 📥 Access requests
               </h3>
               <div style={{ fontSize: 13, color: 'rgba(232,245,233,0.5)', marginBottom: 20, lineHeight: 1.5 }}>
-                People who filled in the Sign Up form (each request is also emailed to vaireferee@gmail.com).
-                <strong style={{ color: 'rgba(232,245,233,0.8)' }}> Activate</strong> creates their account and emails them a
-                link to create their password. <strong style={{ color: 'rgba(232,245,233,0.8)' }}>Remind</strong> sends a fresh
+                People who filled in the Sign Up form (each one is also emailed to vaireferee@gmail.com). Sign-up is
+                instant: they're emailed a link to create their password straight away. Only sign-ups that couldn't be
+                emailed automatically wait under Pending, where
+                <strong style={{ color: 'rgba(232,245,233,0.8)' }}> Activate</strong> emails them the link. <strong style={{ color: 'rgba(232,245,233,0.8)' }}>Remind</strong> sends a fresh
                 link to anyone who hasn't connected yet.
               </div>
 

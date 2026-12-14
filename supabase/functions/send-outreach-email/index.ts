@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
-  APP_URL, EMAIL_RE, RESEND_API_KEY, corsHeaders, createInvitation, escapeHtml, isEnded, json,
+  APP_URL, EMAIL_RE, RESEND_API_KEY, corsHeaders, accountEmail, createInvitation, escapeHtml, isEnded, json,
   listAllUsers, renderActionEmail, sendEmail,
 } from "../_shared/email.ts";
 
@@ -259,37 +259,6 @@ function testerReminderEmail(name: string | null, note: string | null, setupLink
   });
 }
 
-// Sent when an admin activates an access request (and, as a reminder, to
-// activated users who haven't signed in yet).
-function accountEmail(firstName: string, link: string, reminder: boolean) {
-  const greeting = `Hi ${escapeHtml(firstName)},`;
-  return reminder
-    ? renderActionEmail({
-      subject: "Your VAiR account is waiting for you",
-      greeting,
-      headline: "You haven't connected to VAiR yet — your account is ready whenever you are.",
-      body: `Just a quick reminder: your access request was approved, but you haven't signed in yet.
-             Click below to create your password and start asking the AI Referee your toughest calls.
-             The link is valid for 30 days.`,
-      bodyText: "Just a quick reminder: your access request was approved, but you haven't signed in yet. Use the link below to create your password. The link is valid for 30 days.",
-      ctaLabel: "Create your password →",
-      ctaUrl: link,
-      footnote: "Questions? Just reply to this email.<br>— The VAiR team",
-    })
-    : renderActionEmail({
-      subject: "Your VAiR access is approved",
-      greeting,
-      headline: "Welcome to VAiR — your account is ready.",
-      body: `Thanks for requesting access. Click below to create your password, then you're in:
-             instant, citable rulings on the Laws of the Game, misconduct reports in a few taps, and more.
-             The link is valid for 30 days.`,
-      bodyText: "Thanks for requesting access. Use the link below to create your password, then you're in. The link is valid for 30 days.",
-      ctaLabel: "Create your password →",
-      ctaUrl: link,
-      footnote: "Questions? Just reply to this email.<br>— The VAiR team",
-    });
-}
-
 type AccessRequest = {
   id: string;
   first_name: string;
@@ -350,7 +319,7 @@ async function handleRequests(
         access_request_id: r.id,
         invited_by: caller.id,
       });
-      const result = await sendEmail(r.email, accountEmail(r.first_name, link, reminder), caller.email);
+      const result = await sendEmail(r.email, accountEmail(r.first_name, link, reminder ? "reminder" : "approved"), caller.email);
 
       const now = new Date().toISOString();
       await admin.from("access_requests").update({
